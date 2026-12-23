@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+:root {
+  --vz-bg: #f6f5f0;
+  --vz-panel: #ffffff;
+  --vz-ink: #111111;
+  --vz-muted: #52525b;
+  --vz-divider: #e4e4e7;
+  --vz-yellow: #fde047;
+  --vz-cyan: #5ce1e6;
+  --vz-lavender: #c4b5fd;
+  --vz-mint: #6ee7b7;
+  --vz-pink: #f9a8d4;
+  --vz-coral: #fb7185;
+  --vz-ink-dark: #1e1b2e;
+  --vz-shadow: 2px 2px 0 #111111;
+}
+
+[data-theme="dark"] {
+  --vz-bg: #0f1014;
+  --vz-panel: #1a1b22;
+  --vz-ink: #f4f4f5;
+  --vz-muted: #a1a1aa;
+  --vz-divider: #2e303c;
+  --vz-shadow: 2px 2px 0 #000000;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--vz-bg);
+  color: var(--vz-ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.vz-panel {
+  background: var(--vz-panel);
+  border: 2px solid var(--vz-ink);
+  box-shadow: var(--vz-shadow);
+}
+
+.vz-screentone {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    rgba(17, 17, 17, 0.06) 6px,
+    rgba(17, 17, 17, 0.06) 8px
+  );
+}
+
+.vz-btn {
+  border: 2px solid var(--vz-ink);
+  box-shadow: var(--vz-shadow);
+  transition: transform 80ms ease;
+}
+
+.vz-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--vz-ink);
+}
+
+.vz-var-token {
+  background: rgba(92, 225, 230, 0.25);
+  border-bottom: 1.5px dashed #0e7490;
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}

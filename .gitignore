@@ -1,0 +1,25 @@
+# Rust / Cargo
+/target
+**/target
+Cargo.lock
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+*.local
+
+# Tauri
+src-tauri/gen/
+
+# CodeGraph local index
+.codegraph/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+.idea/

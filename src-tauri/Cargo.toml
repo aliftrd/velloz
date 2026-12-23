@@ -1,0 +1,29 @@
+[package]
+name = "velloz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Velloz — Local API Studio"
+
+[lib]
+name = "velloz_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "velloz"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+velloz-core.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-opener.workspace = true
+tauri-plugin-updater.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true

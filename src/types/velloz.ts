@@ -1,0 +1,309 @@
+export type HttpMethod =
+  | "GET"
+  | "POST"
+  | "PUT"
+  | "PATCH"
+  | "DELETE"
+  | "HEAD"
+  | "OPTIONS";
+
+export type SidebarView =
+  | "collections"
+  | "environments"
+  | "mocks"
+  | "history"
+  | "mcp";
+
+export type TabKind =
+  | "http"
+  | "graphql"
+  | "websocket"
+  | "sse"
+  | "collection"
+  | "runner"
+  | "environment"
+  | "mcp";
+
+export type WorkspaceMode = "personal" | "team" | "git" | "hybrid";
+
+export interface Workspace {
+  id: string;
+  name: string;
+  mode: WorkspaceMode;
+  activeEnvironmentId?: string | null;
+  gitFolderPath?: string | null;
+  remoteWorkspaceId?: string | null;
+  revision: number;
+}
+
+export interface KeyValue {
+  id: string;
+  key: string;
+  value: string;
+  initialValue?: string;
+  description?: string | null;
+  enabled: boolean;
+  isFile?: boolean;
+  filePath?: string | null;
+}
+
+export interface EnvVariable {
+  id: string;
+  key: string;
+  initialValue: string;
+  currentValue: string;
+  enabled: boolean;
+  secret?: boolean;
+}
+
+export interface Environment {
+  id: string;
+  workspaceId: string;
+  name: string;
+  variables: EnvVariable[];
+  revision: number;
+}
+
+export interface CookieItem {
+  id: string;
+  domain: string;
+  path: string;
+  name: string;
+  value: string;
+  secure: boolean;
+  httpOnly: boolean;
+  expires?: string | null;
+}
+
+export type AuthConfig =
+  | { type: "inherit" }
+  | { type: "none" }
+  | { type: "bearer"; token: string }
+  | { type: "basic"; username: string; password: string }
+  | { type: "apikey"; key: string; value: string; in: "header" | "query" }
+  | {
+      type: "oauth2";
+      grantType: string;
+      tokenUrl: string;
+      authUrl?: string | null;
+      clientId: string;
+      clientSecret?: string | null;
+      scope?: string | null;
+      headerPrefix?: string | null;
+      accessToken?: string | null;
+    };
+
+export type BodyConfig =
+  | { mode: "none" }
+  | { mode: "raw"; language: string; content: string }
+  | { mode: "urlencoded"; entries: KeyValue[] }
+  | { mode: "formdata"; entries: KeyValue[] }
+  | { mode: "binary"; filePath: string }
+  | {
+      mode: "graphql";
+      query: string;
+      variables: string;
+      operationName?: string | null;
+    };
+
+export interface RequestSettings {
+  timeoutMs: number;
+  followRedirects: boolean;
+  maxRedirects: number;
+  verifySsl: boolean;
+  proxyUrl?: string | null;
+  useCookieJar: boolean;
+}
+
+export interface RequestItem {
+  id: string;
+  name: string;
+  protocol?: string;
+  method: HttpMethod;
+  url: string;
+  params: KeyValue[];
+  headers: KeyValue[];
+  auth?: AuthConfig;
+  body: BodyConfig;
+  preRequestScript: string;
+  testScript: string;
+  settings?: RequestSettings;
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  folders: Folder[];
+  requests: RequestItem[];
+}
+
+export interface Collection {
+  id: string;
+  workspaceId: string;
+  name: string;
+  folders: Folder[];
+  requests: RequestItem[];
+  revision: number;
+}
+
+export interface ResponseTiming {
+  dnsMs: number;
+  tcpMs: number;
+  tlsMs: number;
+  ttfbMs: number;
+  downloadMs: number;
+  totalMs: number;
+}
+
+export interface TestResult {
+  name: string;
+  passed: boolean;
+  error?: string | null;
+}
+
+export interface HttpResponse {
+  status: number;
+  statusText: string;
+  headers: KeyValue[];
+  cookies?: CookieItem[];
+  body: string;
+  isBinary: boolean;
+  sizeBytes: number;
+  timing: ResponseTiming;
+  tests: TestResult[];
+  consoleLogs: string[];
+  visualizerHtml?: string | null;
+  resolvedUrl?: string;
+  resolvedMethod?: string;
+  contentType?: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  workspaceId: string;
+  method: HttpMethod;
+  url: string;
+  status: number;
+  durationMs: number;
+  sizeBytes: number;
+  timestamp: string;
+  request: RequestItem;
+}
+
+export interface MockServerConfig {
+  id: string;
+  workspaceId: string;
+  collectionId: string;
+  name: string;
+  port: number;
+  delayMs: number;
+  autoStart: boolean;
+}
+
+export interface MockServerStatus {
+  config: MockServerConfig;
+  running: boolean;
+  baseUrl: string;
+  error?: string | null;
+}
+
+export interface GraphQLField {
+  name: string;
+  description?: string | null;
+  type: string;
+  args: string[];
+}
+
+export interface GraphQLTypeInfo {
+  kind: string;
+  name: string;
+  description?: string | null;
+  fields: GraphQLField[];
+}
+
+export interface GraphQLIntrospectionResult {
+  queries: GraphQLField[];
+  mutations: GraphQLField[];
+  subscriptions: GraphQLField[];
+  types: GraphQLTypeInfo[];
+}
+
+export interface RunnerItemResult {
+  iteration: number;
+  requestId: string;
+  requestName: string;
+  method: string;
+  url: string;
+  status: number;
+  statusText: string;
+  durationMs: number;
+  sizeBytes: number;
+  tests: TestResult[];
+  error?: string | null;
+}
+
+export interface RunnerSummary {
+  runId: string;
+  workspaceId: string;
+  collectionId: string;
+  collectionName: string;
+  folderId?: string | null;
+  iterations: number;
+  durationMs: number;
+  totalTests: number;
+  passedTests: number;
+  failedTests: number;
+  errorCount: number;
+  cancelled: boolean;
+  results: RunnerItemResult[];
+}
+
+export interface WorkbenchTab {
+  id: string;
+  kind: TabKind;
+  title: string;
+  method?: HttpMethod;
+  url?: string;
+  entityId?: string | null;
+  collectionId?: string | null;
+  folderId?: string | null;
+  dirty: boolean;
+  request?: RequestItem;
+}
+
+export interface ConsoleLogEntry {
+  id: string;
+  level: "info" | "warn" | "error" | "network";
+  message: string;
+  timestamp: string;
+}
+
+export interface VarSuggestion {
+  key: string;
+  value: string;
+  scope: "ENV" | "COL" | "GLB" | "DYN";
+  secret?: boolean;
+}
+
+export const DYNAMIC_VAR_SUGGESTIONS: VarSuggestion[] = [
+  { key: "$guid", value: "UUID v4", scope: "DYN" },
+  { key: "$uuid", value: "UUID v4", scope: "DYN" },
+  { key: "$timestamp", value: "Unix seconds", scope: "DYN" },
+  { key: "$isoTimestamp", value: "ISO-8601 UTC", scope: "DYN" },
+  { key: "$randomInt", value: "0..1000", scope: "DYN" },
+  { key: "$randomEmail", value: "Random email", scope: "DYN" },
+  { key: "$randomUserName", value: "Random username", scope: "DYN" },
+  { key: "$randomFullName", value: "Random full name", scope: "DYN" },
+  { key: "$randomAlphaNumeric", value: "Random char", scope: "DYN" },
+];
+
+export const TAURI_EVENTS = {
+  WS_EVENT: "ws:event",
+  SSE_EVENT: "sse:event",
+  MCP_CALL: "mcp:call",
+  RUNNER_PROGRESS: "runner:progress",
+  MOCK_HIT: "mock:hit",
+  SYNC_EVENT: "sync:event",
+  TEAM_PRESENCE: "team:presence",
+  OTA_PROGRESS: "ota:progress",
+} as const;

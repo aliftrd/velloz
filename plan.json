@@ -1,0 +1,497 @@
+{
+  "project": {
+    "name": "Velloz",
+    "subtitle": "Local API Studio",
+    "version": "1.0.0",
+    "updatedAt": "2026-12-22",
+    "architecture": "React + TypeScript frontend bundled in Tauri v2 with shared Rust workspace backend core",
+    "stack": {
+      "frontend": {
+        "framework": "React 19 + TypeScript 5",
+        "bundler": "Vite 6",
+        "styling": "Tailwind CSS v4",
+        "codeEditor": "CodeMirror 6 (@codemirror/view, @codemirror/lang-json, @codemirror/lang-javascript, @codemirror/autocomplete)",
+        "dragAndDrop": "@dnd-kit/core & @dnd-kit/sortable",
+        "stateManagement": "Zustand + Rust WorkbenchSession sync",
+        "icons": "lucide-react + custom Velloz SVG brand icon",
+        "ipc": "@tauri-apps/api v2 (invoke commands & typed event listeners)"
+      },
+      "backend": {
+        "language": "Rust (2024 edition)",
+        "desktopShell": "Tauri v2 (tauri-plugin-dialog, tauri-plugin-opener, tauri-plugin-updater)",
+        "asyncRuntime": "tokio",
+        "httpClient": "reqwest + hyper + rustls",
+        "httpServers": "axum + tower-http",
+        "websockets": "tokio-tungstenite",
+        "scriptingRuntime": "rquickjs (or boa_engine)",
+        "serialization": "serde, serde_json, serde_yaml",
+        "fileWatcher": "notify"
+      }
+    },
+    "binaries": [
+      {
+        "name": "velloz",
+        "entry": "src-tauri/src/main.rs",
+        "description": "Tauri v2 desktop API studio hosting the React frontend and Rust backend commands/events"
+      },
+      {
+        "name": "velloz-mcp",
+        "entry": "crates/velloz-mcp/src/main.rs",
+        "description": "Standalone stdio Model Context Protocol (MCP) server for AI agents"
+      },
+      {
+        "name": "velloz-server",
+        "entry": "crates/velloz-server/src/main.rs",
+        "description": "Standalone self-hosted Team Collaboration HTTP + WebSocket server"
+      }
+    ],
+    "tauriEvents": [
+      "ws:event",
+      "sse:event",
+      "mcp:call",
+      "runner:progress",
+      "mock:hit",
+      "sync:event",
+      "team:presence",
+      "ota:progress"
+    ]
+  },
+  "designSystem": {
+    "aesthetic": "Manga / Comic Neo-Brutalism (modeled after KidCat Editor)",
+    "themes": ["light", "dark"],
+    "characteristics": [
+      "Crisp panel backgrounds (#FFFFFF light / #1A1B22 dark) with 2px solid ink borders on top-level panels only",
+      "Solid zero-blur hard offset comic shadows (2px 2px 0 #111111)",
+      "Diagonal manga screentone header stripes",
+      "Vibrant neo-brutalist semantic accents (Yellow #FDE047, Cyan #5CE1E6, Lavender #C4B5FD, Mint #6EE7B7, Pink #F9A8D4, Coral #FB7185, InkDark #1E1B2E)",
+      "Reduced nested grid clutter inside workbench panes using subtle 1px inner dividers",
+      "Lucide React icons paired with Velloz custom brand emblem",
+      "Optional Always-on-Top native Tauri window toggle"
+    ],
+    "targetFiles": [
+      "src/styles/theme.css",
+      "src/lib/theme.ts",
+      "src/assets/icon.png"
+    ]
+  },
+  "categories": [
+    {
+      "id": "desktop_shell",
+      "name": "Desktop Shell & Workspace Navigation",
+      "features": [
+        {
+          "id": "topbar_actions",
+          "name": "Streamlined Action TopBar & Collapsible Menu",
+          "status": "planned",
+          "files": ["src/components/layout/TopBar.tsx"],
+          "capabilities": [
+            "Direct core actions: VELLOZ brand, Workspace switcher pill (switch/new/delete), Yellow + New menu, Import, Dark Vars quick inspector, Cyan Active Environment dialog button",
+            "Collapsible Menu dropdown grouping secondary tools (Team Sync, MCP Server, Cookies, Refresh Workspace, Dark/Light Mode, Settings)",
+            "Single-border comic pill dropdown controls with no overlapping border artifacts"
+          ]
+        },
+        {
+          "id": "tabbar",
+          "name": "Multi-Tab Workbench Bar",
+          "status": "planned",
+          "files": [
+            "src/components/layout/TabBar.tsx",
+            "src/store/useWorkbenchStore.ts"
+          ],
+          "capabilities": [
+            "Supports HTTP, GraphQL, WebSocket, SSE, Collection, Runner, Environment, and MCP Server tabs",
+            "Click anywhere on tab (including label) to switch active tab",
+            "Drag-to-reorder tabs with dashed drop placeholders",
+            "Right-click context menu: Duplicate (auto-saves copy to collection/folder), Save, Close, Close Others, Close All",
+            "Dirty-state indicator dot and slim non-overlapping horizontal scrollbar"
+          ]
+        },
+        {
+          "id": "sidebar_persistence",
+          "name": "Persistent Sidebar & Collection Tree",
+          "status": "planned",
+          "files": [
+            "src/components/sidebar/Sidebar.tsx",
+            "src/components/sidebar/CollectionTree.tsx",
+            "src/store/useWorkbenchStore.ts",
+            "crates/velloz-core/src/models/mod.rs"
+          ],
+          "capabilities": [
+            "Left icon rail with minimum 1 active menu enforced at all times (Collections, Environments, Mocks, History, MCP)",
+            "Persistent expanded collections (expandedCols) and folders (expandedFolders) saved in WorkbenchSession across sidebar switches and restarts",
+            "Multi-select and multi-item drag-to-reorder for folders and requests with drop placeholders",
+            "Live tree filter, Collapse All, context menus for CRUD/duplicate/run/export"
+          ]
+        },
+        {
+          "id": "dialogs_console_shortcuts",
+          "name": "Modals, Direct Env Switcher, Console Drawer & Shortcuts",
+          "status": "planned",
+          "files": [
+            "src/components/modals/",
+            "src/components/layout/ConsoleDrawer.tsx",
+            "src/hooks/useShortcuts.ts"
+          ],
+          "capabilities": [
+            "Direct Switch Active Environment dialog with quick environment activation",
+            "Expandable bottom Console Drawer with network & script logs",
+            "Keyboard shortcuts: Cmd/Ctrl+Enter (Send), Cmd/Ctrl+S (Save), Cmd/Ctrl+T (New Tab), Cmd/Ctrl+I (Import)",
+            "Modals for Workspace CRUD, Save Request, Import, CodeGen, Cookies, Variables, Team Sync, Settings, Conflicts, and Postbot AI"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "protocols_workbench",
+      "name": "Protocols & Request Authoring",
+      "features": [
+        {
+          "id": "http_workbench",
+          "name": "HTTP Request Workbench",
+          "status": "planned",
+          "files": [
+            "src/components/workbench/HttpWorkbench.tsx",
+            "crates/velloz-core/src/httpclient/engine.rs"
+          ],
+          "capabilities": [
+            "HTTP methods: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS",
+            "URL bar with {{variable}} syntax highlighting, non-focus-stealing autocomplete popover, and query parameter sync",
+            "Request cancellation, per-request timeout, redirects, SSL verification, proxy URL, and cookie jar controls",
+            "Body modes: none, raw (json, xml, html, text, javascript), urlencoded, formdata (text & file uploads), binary, graphql"
+          ]
+        },
+        {
+          "id": "kv_table_headers",
+          "name": "Key-Value Tables & HTTP Header Templates",
+          "status": "planned",
+          "files": [
+            "src/components/shared/KeyValueTable.tsx",
+            "src/lib/httpHeaders.ts"
+          ],
+          "capabilities": [
+            "Drag-to-reorder rows with dashed drop placeholders in Params, Headers, URL-Encoded, and Form-Data tables",
+            "Enable/disable checkboxes, Bulk Edit mode, native Tauri file picker for form-data files, secret masking for environment variables",
+            "30+ built-in HTTP Header Templates (AUTH, CONT, CACH, CLNT, CORS, API) with key/value autocomplete and descriptions"
+          ]
+        },
+        {
+          "id": "json_formatting",
+          "name": "JSON Beautify & Minify",
+          "status": "planned",
+          "files": ["src/lib/jsonFormat.ts"],
+          "capabilities": [
+            "Beautify and minify JSON request & response bodies",
+            "Preserves original key ordering",
+            "Preserves quoted and unquoted {{variable}} placeholders without syntax breakage"
+          ]
+        },
+        {
+          "id": "authentication",
+          "name": "Authentication & OAuth 2.0",
+          "status": "planned",
+          "files": [
+            "src/components/workbench/AuthTab.tsx",
+            "crates/velloz-core/src/httpclient/oauth2.rs"
+          ],
+          "capabilities": [
+            "Auth types: inherit (from folder/collection), none, bearer, basic, apikey (header or query), oauth2",
+            "OAuth 2.0 token fetching for client_credentials, password, and authorization_code grant types"
+          ]
+        },
+        {
+          "id": "graphql",
+          "name": "GraphQL Client & Schema Introspection",
+          "status": "planned",
+          "files": [
+            "src/components/workbench/GraphQLWorkbench.tsx",
+            "crates/velloz-core/src/httpclient/graphql.rs"
+          ],
+          "capabilities": [
+            "Dedicated GraphQL Query, Variables JSON, and Operation Name editors",
+            "Live GraphQL Schema Introspection Explorer (Queries, Mutations, Subscriptions, Types)"
+          ]
+        },
+        {
+          "id": "realtime_ws_sse",
+          "name": "WebSocket & Server-Sent Events (SSE) Clients",
+          "status": "planned",
+          "files": [
+            "src/components/workbench/WebSocketWorkbench.tsx",
+            "src/components/workbench/SSEWorkbench.tsx",
+            "crates/velloz-core/src/realtime/ws.rs",
+            "crates/velloz-core/src/realtime/sse.rs"
+          ],
+          "capabilities": [
+            "WebSocket connect/disconnect via tokio-tungstenite, custom headers, variable interpolation, text & binary frames, live message log",
+            "SSE connect/disconnect, custom headers, event name/ID/data stream viewer"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "response_scripting_codegen",
+      "name": "Response Inspection, Scripting & Code Generation",
+      "features": [
+        {
+          "id": "response_viewer",
+          "name": "Response Inspector & Timing Breakdown",
+          "status": "planned",
+          "files": ["src/components/workbench/ResponsePane.tsx"],
+          "capabilities": [
+            "Pretty (with Beautify JSON) & Raw body views, Headers, Cookies, Tests, and sandboxed Visualizer tabs",
+            "HTTP phase latency breakdown: DNS, TCP, TLS, TTFB, Content Download, Total",
+            "Copy body, Save text/binary response via Tauri Save Dialog, Save response as Collection Example"
+          ]
+        },
+        {
+          "id": "scripting_engine",
+          "name": "Pre-Request & Test Scripting Runtime (Rust JS Engine)",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/scripting/runtime.rs",
+            "crates/velloz-core/src/scripting/visualizer.rs"
+          ],
+          "capabilities": [
+            "Collection, Folder, and Request-level Pre-request and Test JavaScript execution via rquickjs/boa_engine",
+            "Postman-compatible pm.* API (environment, globals, collectionVariables, variables, iterationData, request, response, test, expect, visualizer, info)",
+            "Legacy postman.* and tests[] compatibility, console.*, btoa/atob, and cryptoHelpers (sha256, md5, hmacSha256, hmacSha256Base64)"
+          ]
+        },
+        {
+          "id": "codegen",
+          "name": "Code Snippet Generator",
+          "status": "planned",
+          "files": ["crates/velloz-core/src/codegen/mod.rs"],
+          "capabilities": [
+            "Generates resolved HTTP code snippets for curl, go, js-fetch, nodejs-axios, python, powershell, dart, and rust-reqwest"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "variables_cookies_history",
+      "name": "Variables, Environments, Cookies & History",
+      "features": [
+        {
+          "id": "variables_engine",
+          "name": "Scoped Variables, Autocomplete & Dynamic Generators",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/vars/interpolator.rs",
+            "crates/velloz-core/src/vars/rawbody.rs",
+            "src/components/shared/VarInput.tsx",
+            "src/lib/cmVarHighlight.ts"
+          ],
+          "capabilities": [
+            "Precedence chain: Iteration Data > Environment > Collection > Global",
+            "Initial Value (shared) vs Current Value (local override) with secret flag and sync sanitization",
+            "9 dynamic variables: $guid, $uuid, $timestamp, $isoTimestamp, $randomInt, $randomEmail, $randomUserName, $randomFullName, $randomAlphaNumeric",
+            "Inline {{variable}} highlighting, scope tooltips, and non-focus-stealing autocomplete in inputs and CodeMirror 6"
+          ]
+        },
+        {
+          "id": "cookie_jar",
+          "name": "Persistent Cookie Jar & Manager",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/httpclient/cookiejar.rs",
+            "src/components/modals/CookiesModal.tsx"
+          ],
+          "capabilities": [
+            "Automatic cookie storage and attachment per domain/path",
+            "Full CRUD Cookie Manager modal (add, edit, delete, clear)"
+          ]
+        },
+        {
+          "id": "history",
+          "name": "Request Execution History",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/storage/store.rs",
+            "src/components/sidebar/HistoryPanel.tsx"
+          ],
+          "capabilities": [
+            "Per-workspace history log with method, URL, status, duration, size, and full request snapshot",
+            "One-click reopen into tab, delete item, and clear workspace history"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "runner_mocks_import",
+      "name": "Collection Runner, Mock Servers & Import/Export",
+      "features": [
+        {
+          "id": "collection_runner",
+          "name": "Collection & Folder Runner",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/runner/mod.rs",
+            "src/components/workbench/RunnerWorkbench.tsx"
+          ],
+          "capabilities": [
+            "Sequential execution of collections, folders, or selected request subsets",
+            "Multiple iterations, configurable delay, CSV/JSON iterationData injection",
+            "Live runner:progress events, cancellation, pass/fail test summaries, and persisted run history"
+          ]
+        },
+        {
+          "id": "mock_servers",
+          "name": "Local Collection Mock Servers",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/mockserver/mod.rs",
+            "src/components/sidebar/MocksPanel.tsx"
+          ],
+          "capabilities": [
+            "Starts local Axum HTTP mock servers backed by Collection Saved Examples",
+            "Configurable port, simulated latency (delayMs), autoStart on launch, and live mock:hit log"
+          ]
+        },
+        {
+          "id": "import_export",
+          "name": "Multi-Format Import & Export",
+          "status": "planned",
+          "files": ["crates/velloz-core/src/importer/mod.rs"],
+          "capabilities": [
+            "Import Postman Collection v2.1 JSON, Postman Environment JSON, cURL commands, and OpenAPI / Swagger 3.x (JSON/YAML)",
+            "Export Postman Collection v2.1 JSON and Postman Environment JSON"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai_mcp",
+      "name": "AI Assistant (Postbot) & MCP Server",
+      "features": [
+        {
+          "id": "ai_assistant",
+          "name": "Velloz AI Assistant (Postbot)",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/ai/assistant.rs",
+            "src/components/modals/PostbotDrawer.tsx"
+          ],
+          "capabilities": [
+            "Providers: offline Smart Local heuristics + Gemini, OpenAI, and Ollama",
+            "Actions: fix_response, visualize, write_tests, debug, explore",
+            "Produces diagnostics, generated scripts/visualizers, suggested endpoints, and one-click AIRequestPatch mutations"
+          ]
+        },
+        {
+          "id": "mcp_server",
+          "name": "Built-in Model Context Protocol (MCP) Server",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/mcpserver/server.rs",
+            "crates/velloz-core/src/mcpserver/handler.rs",
+            "crates/velloz-mcp/src/main.rs"
+          ],
+          "capabilities": [
+            "Transports: embedded HTTP, embedded SSE, and standalone stdio binary (velloz-mcp)",
+            "16 built-in velloz_* tools for workspaces, collections, folders, requests, environments, send/run, and OpenAPI/cURL import",
+            "Optional dynamic per-request collection tools, resources/list & resources/read, Bearer auth token, Read-Only mode, and live mcp:call log"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "collaboration_storage_ota",
+      "name": "Team Collaboration, Git Sync, Storage & OTA Updates",
+      "features": [
+        {
+          "id": "team_sync",
+          "name": "Self-Hosted & Firebase Team Collaboration",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/teamsync/coordinator.rs",
+            "crates/velloz-core/src/teamserver/mod.rs",
+            "crates/velloz-core/src/firebase/mod.rs",
+            "crates/velloz-server/src/main.rs"
+          ],
+          "capabilities": [
+            "Workspace modes: personal, team, git, hybrid",
+            "Embedded or standalone Axum Team Server with LAN URL discovery, VZ-XXXX-XXXX invite codes, RBAC (owner/editor/viewer), and real-time WebSocket presence",
+            "Firebase Auth + Realtime Database streaming sync with security rules generator",
+            "Optimistic revision locking with 409 conflict resolution modal"
+          ]
+        },
+        {
+          "id": "git_folder_sync",
+          "name": "Git Folder (.velloz) Bidirectional Sync",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/gitfolder/sync.rs",
+            "crates/velloz-core/src/gitfolder/watcher.rs"
+          ],
+          "capabilities": [
+            "Links workspaces to local repository .velloz directories",
+            "Automatic notify file watcher reload and secret sanitization (local Current Values excluded from Git)"
+          ]
+        },
+        {
+          "id": "storage_session",
+          "name": "Local Persistence & Session Recovery",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/storage/store.rs",
+            "crates/velloz-core/src/storage/secrets.rs"
+          ],
+          "capabilities": [
+            "Local JSON store for workspaces, collections, environments, globals, cookies, history, mocks, runs, settings, and MCP config",
+            "Per-workspace WorkbenchSession persistence for open tabs, active tab, active sidebar menu, and expanded collection/folder trees"
+          ]
+        },
+        {
+          "id": "ota_updater",
+          "name": "OTA Self-Updater",
+          "status": "planned",
+          "files": [
+            "crates/velloz-core/src/ota/mod.rs",
+            "src-tauri/tauri.conf.json"
+          ],
+          "capabilities": [
+            "Checks GitHub Releases or custom JSON manifest URL via Tauri Updater",
+            "Checksum/signature verification, live ota:progress streaming, cancellation, atomic install, and app restart"
+          ]
+        }
+      ]
+    }
+  ],
+  "verificationPlan": {
+    "rustTests": [
+      "velloz-core::ai",
+      "velloz-core::firebase",
+      "velloz-core::gitfolder",
+      "velloz-core::httpclient",
+      "velloz-core::importer",
+      "velloz-core::mcpserver",
+      "velloz-core::mockserver",
+      "velloz-core::ota",
+      "velloz-core::realtime",
+      "velloz-core::runner",
+      "velloz-core::scripting",
+      "velloz-core::storage",
+      "velloz-core::teamserver",
+      "velloz-core::vars"
+    ],
+    "frontendTests": [
+      "TabBar reorder & context menu",
+      "Sidebar min-1 active menu & persisted expanded tree",
+      "KeyValueTable drag-to-reorder & HTTP header templates",
+      "VarInput highlighting & autocomplete",
+      "JSON Beautify/Minify preserving key order & {{variables}}"
+    ],
+    "buildChecks": [
+      "cargo check --workspace",
+      "cargo clippy --workspace",
+      "cargo test --workspace",
+      "tsc --noEmit",
+      "vitest run",
+      "vite build",
+      "tauri build"
+    ],
+    "totalCategories": 7,
+    "totalFeatureGroups": 22
+  }
+}

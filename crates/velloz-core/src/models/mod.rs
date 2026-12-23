@@ -1,0 +1,596 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkspaceMode {
+    #[default]
+    Personal,
+    Team,
+    Git,
+    Hybrid,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Workspace {
+    pub id: String,
+    pub name: String,
+    pub mode: WorkspaceMode,
+    pub active_environment_id: Option<String>,
+    pub git_folder_path: Option<String>,
+    pub remote_workspace_id: Option<String>,
+    pub revision: u64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl Workspace {
+    pub fn new(name: impl Into<String>) -> Self {
+        let now = Utc::now();
+        Self {
+            id: Uuid::new_v4().to_string(),
+            name: name.into(),
+            mode: WorkspaceMode::Personal,
+            active_environment_id: None,
+            git_folder_path: None,
+            remote_workspace_id: None,
+            revision: 1,
+            created_at: now,
+            updated_at: now,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum HttpMethod {
+    #[default]
+    Get,
+    Post,
+    Put,
+    Patch,
+    Delete,
+    Head,
+    Options,
+}
+
+impl HttpMethod {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Get => "GET",
+            Self::Post => "POST",
+            Self::Put => "PUT",
+            Self::Patch => "PATCH",
+            Self::Delete => "DELETE",
+            Self::Head => "HEAD",
+            Self::Options => "OPTIONS",
+        }
+    }
+
+    pub fn from_str_lossy(s: &str) -> Self {
+        match s.trim().to_uppercase().as_str() {
+            "POST" => Self::Post,
+            "PUT" => Self::Put,
+            "PATCH" => Self::Patch,
+            "DELETE" => Self::Delete,
+            "HEAD" => Self::Head,
+            "OPTIONS" => Self::Options,
+            _ => Self::Get,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyValue {
+    pub id: String,
+    pub key: String,
+    pub value: String,
+    #[serde(default)]
+    pub initial_value: String,
+    pub description: Option<String>,
+    pub enabled: bool,
+    #[serde(default)]
+    pub is_file: bool,
+    #[serde(default)]
+    pub file_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum AuthConfig {
+    #[default]
+    Inherit,
+    None,
+    Bearer {
+        token: String,
+    },
+    Basic {
+        username: String,
+        password: String,
+    },
+    ApiKey {
+        key: String,
+        value: String,
+        #[serde(rename = "in")]
+        location: ApiKeyLocation,
+    },
+    OAuth2 {
+        grant_type: String,
+        token_url: String,
+        auth_url: Option<String>,
+        client_id: String,
+        client_secret: Option<String>,
+        scope: Option<String>,
+        #[serde(default)]
+        header_prefix: Option<String>,
+        access_token: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ApiKeyLocation {
+    #[default]
+    Header,
+    Query,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(tag = "mode", rename_all = "lowercase")]
+pub enum BodyConfig {
+    #[default]
+    None,
+    Raw {
+        language: String,
+        content: String,
+    },
+    UrlEncoded {
+        entries: Vec<KeyValue>,
+    },
+    FormData {
+        entries: Vec<KeyValue>,
+    },
+    Binary {
+        file_path: String,
+    },
+    Graphql {
+        query: String,
+        variables: String,
+        operation_name: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestSettings {
+    pub timeout_ms: u64,
+    pub follow_redirects: bool,
+    pub max_redirects: u32,
+    pub verify_ssl: bool,
+    pub proxy_url: Option<String>,
+    pub use_cookie_jar: bool,
+}
+
+impl Default for RequestSettings {
+    fn default() -> Self {
+        Self {
+            timeout_ms: 30_000,
+            follow_redirects: true,
+            max_redirects: 10,
+            verify_ssl: true,
+            proxy_url: None,
+            use_cookie_jar: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedExample {
+    pub id: String,
+    pub name: String,
+    pub status: u16,
+    #[serde(default)]
+    pub status_text: String,
+    pub headers: Vec<KeyValue>,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestItem {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_protocol")]
+    pub protocol: String,
+    pub method: HttpMethod,
+    pub url: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub params: Vec<KeyValue>,
+    pub headers: Vec<KeyValue>,
+    pub auth: AuthConfig,
+    pub body: BodyConfig,
+    pub pre_request_script: String,
+    pub test_script: String,
+    pub settings: RequestSettings,
+    #[serde(default)]
+    pub examples: Vec<SavedExample>,
+}
+
+fn default_protocol() -> String {
+    "http".to_string()
+}
+
+impl RequestItem {
+    pub fn new(name: impl Into<String>, method: HttpMethod, url: impl Into<String>) -> Self {
+        Self {
+            id: Uuid::new_v4().to_string(),
+            name: name.into(),
+            protocol: "http".to_string(),
+            method,
+            url: url.into(),
+            description: None,
+            params: Vec::new(),
+            headers: Vec::new(),
+            auth: AuthConfig::Inherit,
+            body: BodyConfig::None,
+            pre_request_script: String::new(),
+            test_script: String::new(),
+            settings: RequestSettings::default(),
+            examples: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Folder {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub auth: AuthConfig,
+    pub pre_request_script: String,
+    pub test_script: String,
+    pub folders: Vec<Folder>,
+    pub requests: Vec<RequestItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Collection {
+    pub id: String,
+    pub workspace_id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub auth: AuthConfig,
+    pub variables: Vec<EnvVariable>,
+    pub pre_request_script: String,
+    pub test_script: String,
+    pub folders: Vec<Folder>,
+    pub requests: Vec<RequestItem>,
+    pub revision: u64,
+}
+
+impl Collection {
+    pub fn new(workspace_id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            id: Uuid::new_v4().to_string(),
+            workspace_id: workspace_id.into(),
+            name: name.into(),
+            description: None,
+            auth: AuthConfig::None,
+            variables: Vec::new(),
+            pre_request_script: String::new(),
+            test_script: String::new(),
+            folders: Vec::new(),
+            requests: Vec::new(),
+            revision: 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvVariable {
+    pub id: String,
+    pub key: String,
+    pub initial_value: String,
+    pub current_value: String,
+    pub enabled: bool,
+    #[serde(default)]
+    pub secret: bool,
+}
+
+impl EnvVariable {
+    pub fn new(key: impl Into<String>, value: impl Into<String>) -> Self {
+        let v = value.into();
+        Self {
+            id: Uuid::new_v4().to_string(),
+            key: key.into(),
+            initial_value: v.clone(),
+            current_value: v,
+            enabled: true,
+            secret: false,
+        }
+    }
+
+    pub fn effective_value(&self) -> &str {
+        if !self.current_value.is_empty() {
+            &self.current_value
+        } else {
+            &self.initial_value
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Environment {
+    pub id: String,
+    pub workspace_id: String,
+    pub name: String,
+    pub variables: Vec<EnvVariable>,
+    pub revision: u64,
+}
+
+impl Environment {
+    pub fn new(workspace_id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            id: Uuid::new_v4().to_string(),
+            workspace_id: workspace_id.into(),
+            name: name.into(),
+            variables: Vec::new(),
+            revision: 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CookieItem {
+    pub id: String,
+    pub domain: String,
+    pub path: String,
+    pub name: String,
+    pub value: String,
+    pub secure: bool,
+    pub http_only: bool,
+    pub expires: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponseTiming {
+    pub dns_ms: u64,
+    pub tcp_ms: u64,
+    pub tls_ms: u64,
+    pub ttfb_ms: u64,
+    pub download_ms: u64,
+    pub total_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestResult {
+    pub name: String,
+    pub passed: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpResponse {
+    pub status: u16,
+    pub status_text: String,
+    pub headers: Vec<KeyValue>,
+    pub cookies: Vec<CookieItem>,
+    pub body: String,
+    pub is_binary: bool,
+    pub size_bytes: usize,
+    pub timing: ResponseTiming,
+    pub tests: Vec<TestResult>,
+    pub console_logs: Vec<String>,
+    pub visualizer_html: Option<String>,
+    #[serde(default)]
+    pub resolved_url: String,
+    #[serde(default)]
+    pub resolved_method: String,
+    #[serde(default)]
+    pub content_type: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    pub id: String,
+    pub workspace_id: String,
+    pub method: HttpMethod,
+    pub url: String,
+    pub status: u16,
+    pub duration_ms: u64,
+    pub size_bytes: usize,
+    pub timestamp: DateTime<Utc>,
+    pub request: RequestItem,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MockServerConfig {
+    pub id: String,
+    pub workspace_id: String,
+    pub collection_id: String,
+    pub name: String,
+    pub port: u16,
+    pub delay_ms: u64,
+    pub auto_start: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MockServerStatus {
+    pub config: MockServerConfig,
+    pub running: bool,
+    pub base_url: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphQLField {
+    pub name: String,
+    pub description: Option<String>,
+    #[serde(rename = "type")]
+    pub field_type: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphQLTypeInfo {
+    pub kind: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub fields: Vec<GraphQLField>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphQLIntrospectionResult {
+    pub queries: Vec<GraphQLField>,
+    pub mutations: Vec<GraphQLField>,
+    pub subscriptions: Vec<GraphQLField>,
+    pub types: Vec<GraphQLTypeInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunnerItemResult {
+    pub iteration: usize,
+    pub request_id: String,
+    pub request_name: String,
+    pub method: String,
+    pub url: String,
+    pub status: u16,
+    pub status_text: String,
+    pub duration_ms: u64,
+    pub size_bytes: usize,
+    pub tests: Vec<TestResult>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunnerSummary {
+    pub run_id: String,
+    pub workspace_id: String,
+    pub collection_id: String,
+    pub collection_name: String,
+    pub folder_id: Option<String>,
+    pub iterations: usize,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+    pub duration_ms: u64,
+    pub total_tests: usize,
+    pub passed_tests: usize,
+    pub failed_tests: usize,
+    pub error_count: usize,
+    pub cancelled: bool,
+    pub results: Vec<RunnerItemResult>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SidebarView {
+    Collections,
+    Environments,
+    Mocks,
+    History,
+    Mcp,
+}
+
+impl Default for SidebarView {
+    fn default() -> Self {
+        Self::Collections
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkbenchTab {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub entity_id: Option<String>,
+    pub collection_id: Option<String>,
+    pub folder_id: Option<String>,
+    pub dirty: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkbenchSession {
+    pub workspace_id: String,
+    pub tabs: Vec<WorkbenchTab>,
+    pub active_tab_id: Option<String>,
+    pub active_sidebar_view: SidebarView,
+    pub expanded_cols: Vec<String>,
+    pub expanded_folders: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSettings {
+    pub enabled: bool,
+    pub port: u16,
+    pub auth_token: Option<String>,
+    pub workspace_id: Option<String>,
+    pub read_only: bool,
+    pub dynamic_collection_tools: bool,
+}
+
+impl Default for McpSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: 3745,
+            auth_token: None,
+            workspace_id: None,
+            read_only: false,
+            dynamic_collection_tools: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub theme: String,
+    pub always_on_top: bool,
+    pub default_timeout_ms: u64,
+    pub ai_provider: String,
+    pub ai_model: Option<String>,
+    pub ota_channel: String,
+    pub ota_manifest_url: Option<String>,
+    pub extra: HashMap<String, serde_json::Value>,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: "light".to_string(),
+            always_on_top: false,
+            default_timeout_ms: 30_000,
+            ai_provider: "smart_local".to_string(),
+            ai_model: None,
+            ota_channel: "stable".to_string(),
+            ota_manifest_url: None,
+            extra: HashMap::new(),
+        }
+    }
+}
