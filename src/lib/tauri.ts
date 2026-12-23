@@ -76,6 +76,13 @@ export async function createWorkspace(name: string): Promise<Workspace> {
   return invoke<Workspace>("create_workspace", { name });
 }
 
+export async function renameWorkspace(workspaceId: string, name: string): Promise<Workspace> {
+  if (!isTauriRuntime()) {
+    return { id: workspaceId, name, mode: "personal", revision: 1 };
+  }
+  return invoke<Workspace>("rename_workspace", { workspaceId, name });
+}
+
 export async function deleteWorkspace(workspaceId: string): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke("delete_workspace", { workspaceId });

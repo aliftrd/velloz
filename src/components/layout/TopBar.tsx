@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import {
   Braces,
   Briefcase,
+  Check,
   ChevronDown,
   Columns2,
   Cookie,
   FolderPlus,
   Layers,
+  Pencil,
   Pin,
   Plus,
   Rows2,
@@ -15,6 +17,7 @@ import {
   Trash2,
   Upload,
   Users,
+  X,
 } from "lucide-react";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 
@@ -24,6 +27,7 @@ export function TopBar() {
     activeWorkspaceId,
     setActiveWorkspace,
     addWorkspace,
+    renameWorkspace,
     deleteWorkspace,
     environments,
     activeEnvironmentId,
@@ -48,20 +52,41 @@ export function TopBar() {
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
   const [newWsMode, setNewWsMode] = useState(false);
   const [newWsName, setNewWsName] = useState("");
+  const [renamingWsId, setRenamingWsId] = useState<string | null>(null);
+  const [renameWsDraft, setRenameWsDraft] = useState("");
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
 
+  const closeWsMenu = () => {
+    setWsMenuOpen(false);
+    setNewWsMode(false);
+    setNewWsName("");
+    setRenamingWsId(null);
+    setRenameWsDraft("");
+  };
+
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
-        setWsMenuOpen(false);
+        closeWsMenu();
+        setNewMenuOpen(false);
+        setLayoutMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeWsMenu();
         setNewMenuOpen(false);
         setLayoutMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId);
@@ -74,114 +99,261 @@ export function TopBar() {
     >
       {/* Left: Workspace Switcher + Global Search */}
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        {newWsMode ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              addWorkspace(newWsName);
-              setNewWsName("");
-              setNewWsMode(false);
-            }}
-            className="flex items-center gap-1.5"
-          >
-            <input
-              autoFocus
-              value={newWsName}
-              onChange={(e) => setNewWsName(e.target.value)}
-              placeholder="Workspace name..."
-              className="h-9 w-40 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-xs font-medium text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
-            />
-            <button
-              type="submit"
-              className="vz-btn-primary h-9 rounded-full px-3 text-xs font-semibold"
-            >
-              Create
-            </button>
-            <button
-              type="button"
-              onClick={() => setNewWsMode(false)}
-              className="vz-btn-pill h-9 rounded-full px-3 text-xs font-semibold"
-            >
-              Cancel
-            </button>
-          </form>
-        ) : (
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setWsMenuOpen((v) => !v);
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            aria-label="Switch workspace"
+            aria-expanded={wsMenuOpen}
+            onClick={() => {
+              if (wsMenuOpen) {
+                closeWsMenu();
+              } else {
+                setWsMenuOpen(true);
                 setNewMenuOpen(false);
                 setLayoutMenuOpen(false);
-              }}
-              className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 transition-colors duration-150 hover:bg-[var(--vz-primary-soft)]"
-            >
-              <Briefcase className="h-4 w-4 text-[var(--vz-primary)]" strokeWidth={1.75} />
-              <span className="text-xs font-semibold text-[var(--vz-text-primary)]">
-                {activeWorkspace?.name ?? "Default Workspace"}
-              </span>
-              <ChevronDown className="h-3.5 w-3.5 text-[var(--vz-text-muted)]" strokeWidth={1.75} />
-            </button>
+              }
+            }}
+            className={`inline-flex h-9 items-center gap-2 rounded-full border px-3 transition-colors duration-150 ${
+              wsMenuOpen
+                ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)]"
+                : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] hover:bg-[var(--vz-primary-soft)]"
+            }`}
+          >
+            <Briefcase className="h-4 w-4 text-[var(--vz-primary)]" strokeWidth={1.75} />
+            <span className="max-w-[160px] truncate text-xs font-semibold text-[var(--vz-text-primary)]">
+              {activeWorkspace?.name ?? "Default Workspace"}
+            </span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 text-[var(--vz-text-muted)] transition-transform duration-150 ${
+                wsMenuOpen ? "rotate-180" : ""
+              }`}
+              strokeWidth={1.75}
+            />
+          </button>
 
-            {wsMenuOpen && (
-              <div className="vz-popover absolute left-0 top-11 z-40 flex w-56 flex-col gap-1 rounded-2xl p-2 text-xs">
-                <div className="px-3 py-1 text-[11px] font-semibold text-[var(--vz-text-muted)]">
+          {wsMenuOpen && (
+            <div
+              role="dialog"
+              aria-label="Workspaces menu"
+              className="vz-popover absolute left-0 top-11 z-40 flex w-72 flex-col gap-1.5 rounded-2xl p-2 text-xs"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between px-2.5 pt-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--vz-text-muted)]">
                   Workspaces
-                </div>
-                {workspaces.map((ws) => (
-                  <button
-                    key={ws.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveWorkspace(ws.id);
-                      setWsMenuOpen(false);
+                </span>
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--vz-surface-subtle)] px-1.5 font-mono text-[10px] font-semibold text-[var(--vz-text-secondary)]">
+                  {workspaces.length}
+                </span>
+              </div>
+
+              {/* Workspace Rows */}
+              <div className="flex max-h-60 flex-col gap-1 overflow-y-auto pr-0.5">
+                {workspaces.map((ws) => {
+                  const isActive = ws.id === activeWorkspaceId;
+                  const isRenaming = renamingWsId === ws.id;
+
+                  if (isRenaming) {
+                    return (
+                      <form
+                        key={ws.id}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (renameWsDraft.trim()) {
+                            renameWorkspace(ws.id, renameWsDraft);
+                          }
+                          setRenamingWsId(null);
+                          setRenameWsDraft("");
+                        }}
+                        className="flex items-center gap-1 rounded-xl border border-[var(--vz-primary-brand)] bg-[var(--vz-surface)] p-1"
+                      >
+                        <input
+                          autoFocus
+                          aria-label={`Rename workspace ${ws.name}`}
+                          value={renameWsDraft}
+                          onChange={(e) => setRenameWsDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                              e.stopPropagation();
+                              setRenamingWsId(null);
+                              setRenameWsDraft("");
+                            }
+                          }}
+                          className="h-7 min-w-0 flex-1 bg-transparent px-2 text-xs font-semibold text-[var(--vz-text-primary)] outline-none"
+                        />
+                        <button
+                          type="submit"
+                          aria-label="Save workspace name"
+                          title="Save"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--vz-primary-soft)] text-[var(--vz-primary)] transition-colors hover:bg-[var(--vz-primary)] hover:text-[var(--vz-on-primary)]"
+                        >
+                          <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Cancel rename"
+                          title="Cancel"
+                          onClick={() => {
+                            setRenamingWsId(null);
+                            setRenameWsDraft("");
+                          }}
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--vz-text-muted)] transition-colors hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+                        >
+                          <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        </button>
+                      </form>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={ws.id}
+                      className={`group flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors ${
+                        isActive
+                          ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
+                          : "text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveWorkspace(ws.id);
+                          closeWsMenu();
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      >
+                        <span
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                            isActive
+                              ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-xs"
+                              : "bg-[var(--vz-surface-subtle)] text-[var(--vz-text-muted)] group-hover:bg-[var(--vz-surface)]"
+                          }`}
+                        >
+                          <Briefcase className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        </span>
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-xs font-semibold">{ws.name}</span>
+                          <span className="text-[10px] font-medium capitalize text-[var(--vz-text-muted)]">
+                            {ws.mode ?? "personal"}
+                          </span>
+                        </div>
+                      </button>
+
+                      {/* Row actions: Rename & Delete (visible on hover/focus, check badge when active & idle) */}
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          aria-label={`Rename workspace ${ws.name}`}
+                          title="Rename workspace"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setNewWsMode(false);
+                            setRenamingWsId(ws.id);
+                            setRenameWsDraft(ws.name);
+                          }}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-[var(--vz-text-muted)] opacity-0 transition-all hover:bg-[var(--vz-surface)] hover:text-[var(--vz-primary)] group-hover:opacity-100 group-focus-within:opacity-100"
+                        >
+                          <Pencil className="h-3 w-3" strokeWidth={1.75} />
+                        </button>
+                        {workspaces.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Delete workspace ${ws.name}`}
+                            title="Delete workspace"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const targetId = ws.id;
+                              const targetName = ws.name;
+                              closeWsMenu();
+                              requestConfirm({
+                                title: `Delete workspace "${targetName}"?`,
+                                message:
+                                  "This will permanently delete the workspace and all collections, environments, and history inside it.",
+                                confirmLabel: "Delete",
+                                onConfirm: () => deleteWorkspace(targetId),
+                              });
+                            }}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-[var(--vz-text-muted)] opacity-0 transition-all hover:bg-[var(--vz-danger-bg)] hover:text-[var(--vz-danger-fg)] group-hover:opacity-100 group-focus-within:opacity-100"
+                          >
+                            <Trash2 className="h-3 w-3" strokeWidth={1.75} />
+                          </button>
+                        )}
+                        {isActive && (
+                          <Check
+                            className="ml-0.5 h-3.5 w-3.5 shrink-0 text-[var(--vz-primary)]"
+                            strokeWidth={2.25}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="border-t border-[var(--vz-border-card)]" />
+
+              {/* In-Popover New Workspace Creator */}
+              {newWsMode ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newWsName.trim()) return;
+                    addWorkspace(newWsName);
+                    closeWsMenu();
+                  }}
+                  className="flex flex-col gap-2 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2"
+                >
+                  <input
+                    autoFocus
+                    aria-label="New workspace name"
+                    value={newWsName}
+                    onChange={(e) => setNewWsName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.stopPropagation();
+                        setNewWsMode(false);
+                        setNewWsName("");
+                      }
                     }}
-                    className={`flex items-center justify-between rounded-xl px-3 py-2 text-left font-semibold transition-colors ${
-                      ws.id === activeWorkspaceId
-                        ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
-                        : "text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-                    }`}
-                  >
-                    <span className="truncate">{ws.name}</span>
-                    {ws.id === activeWorkspaceId && (
-                      <span className="h-2 w-2 rounded-full bg-[var(--vz-primary)]" />
-                    )}
-                  </button>
-                ))}
-                <div className="my-1 border-t border-[var(--vz-border-card)]" />
+                    placeholder="Workspace name..."
+                    className="h-8 w-full rounded-lg border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-2.5 text-xs font-medium text-[var(--vz-text-primary)] placeholder:text-[var(--vz-text-muted)] outline-none focus:border-[var(--vz-primary-brand)]"
+                  />
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewWsMode(false);
+                        setNewWsName("");
+                      }}
+                      className="vz-btn-pill h-7 rounded-full px-3 text-[11px] font-semibold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!newWsName.trim()}
+                      className="vz-btn-primary h-7 rounded-full px-3 text-[11px] font-semibold disabled:opacity-40"
+                    >
+                      Create
+                    </button>
+                  </div>
+                </form>
+              ) : (
                 <button
                   type="button"
                   onClick={() => {
-                    setWsMenuOpen(false);
+                    setRenamingWsId(null);
                     setNewWsMode(true);
                   }}
-                  className="flex items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold text-[var(--vz-primary)] hover:bg-[var(--vz-primary-soft)]"
+                  className="flex h-8 items-center justify-center gap-1.5 rounded-xl bg-[var(--vz-primary-soft)] px-3 text-xs font-semibold text-[var(--vz-primary)] transition-colors hover:bg-[var(--vz-primary)] hover:text-[var(--vz-on-primary)]"
                 >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={1.75} /> New Workspace
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                  <span>New Workspace</span>
                 </button>
-                {workspaces.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const targetId = activeWorkspaceId;
-                      const targetName = activeWorkspace?.name ?? "this workspace";
-                      setWsMenuOpen(false);
-                      requestConfirm({
-                        title: `Delete workspace "${targetName}"?`,
-                        message: "This will permanently remove the workspace and switch to another available workspace.",
-                        confirmLabel: "Delete",
-                        onConfirm: () => deleteWorkspace(targetId),
-                      });
-                    }}
-                    className="flex items-center gap-2 rounded-xl px-3 py-2 text-left font-semibold text-[var(--vz-danger-fg)] hover:bg-[var(--vz-danger-bg)]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} /> Delete Workspace
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Global Search Input -> Command Palette (CMD + K) */}
         <button

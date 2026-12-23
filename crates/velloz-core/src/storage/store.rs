@@ -65,6 +65,23 @@ impl LocalStore {
         self.write_json("workspaces.json", &workspaces)
     }
 
+    pub fn rename_workspace(&self, workspace_id: &str, name: &str) -> Result<Workspace> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            anyhow::bail!("Workspace name cannot be empty");
+        }
+        let mut workspaces = self.list_workspaces()?;
+        let ws = workspaces
+            .iter_mut()
+            .find(|w| w.id == workspace_id)
+            .ok_or_else(|| anyhow::anyhow!("Workspace not found"))?;
+        ws.name = trimmed.to_string();
+        ws.revision += 1;
+        let updated = ws.clone();
+        self.save_workspaces(&workspaces)?;
+        Ok(updated)
+    }
+
     pub fn delete_workspace(&self, workspace_id: &str) -> Result<()> {
         let mut workspaces = self.list_workspaces()?;
         if workspaces.len() <= 1 {
@@ -302,6 +319,34 @@ mod tests {
         assert_eq!(loaded.expanded_cols, vec!["col-1"]);
         assert_eq!(loaded.expanded_folders, vec!["folder-1"]);
         assert_eq!(loaded.active_sidebar_view, SidebarView::Collections);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn renames_and_deletes_workspaces() {
+        let dir = std::env::temp_dir().join(format!("velloz-ws-test-{}", Uuid::new_v4()));
+        let store = LocalStore::open_at(&dir).unwrap();
+
+        let mut workspaces = store.list_workspaces().unwrap();
+        let ws1_id = workspaces[0].id.clone();
+        let ws2 = Workspace::new("Staging");
+        let ws2_id = ws2.id.clone();
+        workspaces.push(ws2);
+        store.save_workspaces(&workspaces).unwrap();
+
+        let renamed = store.rename_workspace(&ws1_id, "Core Team").unwrap();
+        assert_eq!(renamed.name, "Core Team");
+        assert_eq!(renamed.revision, 2);
+
+        let after_rename = store.list_workspaces().unwrap();
+        assert_eq!(after_rename[0].name, "Core Team");
+
+        store.delete_workspace(&ws2_id).unwrap();
+        assert_eq!(store.list_workspaces().unwrap().len(), 1);
+
+        // Reject empty name
+        assert!(store.rename_workspace(&ws1_id, "   ").is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }

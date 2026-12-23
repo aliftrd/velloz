@@ -93,6 +93,7 @@ export interface WorkbenchState {
 
   setActiveWorkspace: (workspaceId: string) => void;
   addWorkspace: (name: string) => void;
+  renameWorkspace: (workspaceId: string, name: string) => void;
   deleteWorkspace: (workspaceId: string) => void;
 
   addCollection: (col: Collection) => void;

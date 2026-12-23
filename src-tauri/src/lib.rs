@@ -67,6 +67,7 @@ pub fn run() {
             // Storage & workspace commands
             storage::list_workspaces,
             storage::create_workspace,
+            storage::rename_workspace,
             storage::delete_workspace,
             storage::list_collections,
             storage::save_collection,

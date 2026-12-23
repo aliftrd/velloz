@@ -587,4 +587,44 @@ describe("App — Velloz Stitch Workbench Integration", () => {
         ?.requests.map((r) => r.id),
     ).toEqual([req2Id]);
   });
+
+  it("creates, renames, and deletes workspaces inside the redesigned TopBar popover", () => {
+    render(<App />);
+
+    // Open workspace popover
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    const menu = screen.getByRole("dialog", { name: "Workspaces menu" });
+
+    // Create a new workspace inside the popover
+    fireEvent.click(within(menu).getByRole("button", { name: "New Workspace" }));
+    fireEvent.change(within(menu).getByLabelText("New workspace name"), {
+      target: { value: "Client API" },
+    });
+    fireEvent.click(within(menu).getByRole("button", { name: "Create" }));
+    expect(useWorkbenchStore.getState().workspaces.map((w) => w.name)).toEqual([
+      "Default Workspace",
+      "Client API",
+    ]);
+
+    // Reopen popover and rename "Client API" -> "Client Prod"
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    const menu2 = screen.getByRole("dialog", { name: "Workspaces menu" });
+    fireEvent.click(within(menu2).getByRole("button", { name: "Rename workspace Client API" }));
+    const renameInput = within(menu2).getByLabelText("Rename workspace Client API");
+    fireEvent.change(renameInput, { target: { value: "Client Prod" } });
+    fireEvent.click(within(menu2).getByRole("button", { name: "Save workspace name" }));
+    expect(useWorkbenchStore.getState().workspaces.map((w) => w.name)).toEqual([
+      "Default Workspace",
+      "Client Prod",
+    ]);
+
+    // Delete "Client Prod" via confirmation dialog
+    fireEvent.click(within(menu2).getByRole("button", { name: "Delete workspace Client Prod" }));
+    const confirmDlg = screen.getByRole("alertdialog");
+    expect(within(confirmDlg).getByText(/Delete workspace "Client Prod"/i)).toBeInTheDocument();
+    fireEvent.click(within(confirmDlg).getByRole("button", { name: "Delete" }));
+    expect(useWorkbenchStore.getState().workspaces.map((w) => w.name)).toEqual([
+      "Default Workspace",
+    ]);
+  });
 });

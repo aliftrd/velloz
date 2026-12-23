@@ -24,6 +24,18 @@ pub fn create_workspace(state: State<'_, AppState>, name: String) -> Result<Work
 }
 
 #[tauri::command]
+pub fn rename_workspace(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    name: String,
+) -> Result<Workspace, String> {
+    let store = state.store.lock().map_err(|e| e.to_string())?;
+    store
+        .rename_workspace(&workspace_id, &name)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn delete_workspace(state: State<'_, AppState>, workspace_id: String) -> Result<(), String> {
     let store = state.store.lock().map_err(|e| e.to_string())?;
     store

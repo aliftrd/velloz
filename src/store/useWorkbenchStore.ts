@@ -15,6 +15,7 @@ import {
   listHistory as tauriListHistory,
   listWorkspaces as tauriListWorkspaces,
   loadGlobals as tauriLoadGlobals,
+  renameWorkspace as tauriRenameWorkspace,
   saveCollection,
   saveEnvironment,
   saveGlobals as tauriSaveGlobals,
@@ -372,7 +373,11 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           globals: [],
           history: [],
           activeEnvironmentId: null,
+          tabs: [],
+          activeTabId: null,
+          responsesByTab: {},
         }));
+        get().showToast(`Created workspace "${trimmed}"`, "success");
       });
       return;
     }
@@ -385,20 +390,42 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     set((s) => ({
       workspaces: [...s.workspaces, ws],
       activeWorkspaceId: ws.id,
+      tabs: [],
+      activeTabId: null,
+      responsesByTab: {},
     }));
+    get().showToast(`Created workspace "${trimmed}"`, "success");
+  },
+
+  renameWorkspace: (workspaceId, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    void tauriRenameWorkspace(workspaceId, trimmed);
+    set((s) => ({
+      workspaces: s.workspaces.map((w) =>
+        w.id === workspaceId ? { ...w, name: trimmed, revision: (w.revision ?? 1) + 1 } : w,
+      ),
+    }));
+    get().showToast(`Renamed workspace to "${trimmed}"`, "success");
   },
 
   deleteWorkspace: (workspaceId) => {
+    const state = get();
+    if (state.workspaces.length <= 1) return;
+    const deleted = state.workspaces.find((w) => w.id === workspaceId);
+    const wasActive = state.activeWorkspaceId === workspaceId;
+    const next = state.workspaces.filter((w) => w.id !== workspaceId);
+    const nextActive = wasActive ? next[0].id : state.activeWorkspaceId;
     void tauriDeleteWorkspace(workspaceId);
-    set((s) => {
-      if (s.workspaces.length <= 1) return s;
-      const next = s.workspaces.filter((w) => w.id !== workspaceId);
-      const nextActive = s.activeWorkspaceId === workspaceId ? next[0].id : s.activeWorkspaceId;
-      return {
-        workspaces: next,
-        activeWorkspaceId: nextActive,
-      };
+    set({
+      workspaces: next,
+      activeWorkspaceId: nextActive,
+      ...(wasActive ? { tabs: [], activeTabId: null, responsesByTab: {} } : {}),
     });
+    if (wasActive) {
+      get().setActiveWorkspace(nextActive);
+    }
+    get().showToast(`Deleted workspace "${deleted?.name ?? "Workspace"}"`, "info");
   },
 
   addCollection: (col) => {
