@@ -1,7 +1,18 @@
-import { useState } from "react";
-import { RefreshCw, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Globe,
+  HardDrive,
+  Keyboard,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
+  Sliders,
+  X,
+} from "lucide-react";
 import { checkOtaUpdate, type OtaUpdateInfo } from "../../lib/tauri";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
+
+type SettingsSection = "general" | "network" | "certificates" | "shortcuts" | "storage" | "updates";
 
 export function SettingsModal() {
   const {
@@ -11,12 +22,26 @@ export function SettingsModal() {
     toggleTheme,
     alwaysOnTop,
     toggleAlwaysOnTop,
+    defaults,
+    updateDefaults,
+    resetDefaults,
+    addConsoleLog,
   } = useWorkbenchStore();
 
+  const [section, setSection] = useState<SettingsSection>("general");
   const [githubRepo, setGithubRepo] = useState("velloz/velloz");
   const [manifestUrl, setManifestUrl] = useState("");
   const [otaInfo, setOtaInfo] = useState<OtaUpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    if (!settingsModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSettingsModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [settingsModalOpen, setSettingsModalOpen]);
 
   if (!settingsModalOpen) return null;
 
@@ -29,66 +54,275 @@ export function SettingsModal() {
     }
   };
 
+  const navItems: { id: SettingsSection; label: string; icon: typeof Sliders }[] = [
+    { id: "general", label: "General", icon: Sliders },
+    { id: "network", label: "Network & Proxy", icon: Globe },
+    { id: "certificates", label: "Certificates", icon: ShieldCheck },
+    { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
+    { id: "storage", label: "Local Storage", icon: HardDrive },
+    { id: "updates", label: "OTA Updates", icon: RefreshCw },
+  ];
+
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-      <div className="vz-panel flex w-full max-w-lg flex-col gap-4 rounded-md p-4 text-xs">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-black uppercase">Settings &amp; OTA Updates</h2>
-          <button type="button" onClick={() => setSettingsModalOpen(false)}>
-            <X className="h-4 w-4" />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px]"
+      onClick={() => setSettingsModalOpen(false)}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        onClick={(e) => e.stopPropagation()}
+        className="vz-modal flex w-full max-w-[680px] flex-col overflow-hidden rounded-3xl text-xs"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[var(--vz-border-card)] px-6 py-4">
+          <div className="flex items-center gap-2">
+            <Settings className="h-4 w-4 text-[var(--vz-primary)]" strokeWidth={1.75} />
+            <h2 id="settings-title" className="text-lg font-bold text-[var(--vz-text-primary)]">
+              Workspace Settings
+            </h2>
+          </div>
+          <button
+            type="button"
+            aria-label="Close settings"
+            onClick={() => setSettingsModalOpen(false)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+          >
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
-        <section className="space-y-2 border-b border-[var(--vz-divider)] pb-3">
-          <h3 className="font-black uppercase">Appearance &amp; Window</h3>
-          <div className="flex items-center justify-between">
-            <span>Theme: {theme === "light" ? "Light Manga" : "Dark Ink"}</span>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="vz-btn rounded bg-[#FDE047] px-2.5 py-1 font-black text-[#111111]"
-            >
-              Switch Theme
-            </button>
-          </div>
-          <label className="flex items-center gap-2 font-bold">
-            <input type="checkbox" checked={alwaysOnTop} onChange={toggleAlwaysOnTop} />
-            Always on Top (floating desktop window)
-          </label>
-        </section>
-
-        <section className="space-y-2">
-          <h3 className="font-black uppercase">OTA Self-Updater (v1.0.0)</h3>
-          <input
-            value={githubRepo}
-            onChange={(e) => setGithubRepo(e.target.value)}
-            placeholder="GitHub owner/repo"
-            className="w-full rounded border border-[var(--vz-divider)] bg-transparent px-2 py-1 font-mono"
-          />
-          <input
-            value={manifestUrl}
-            onChange={(e) => setManifestUrl(e.target.value)}
-            placeholder="Optional custom JSON manifest URL"
-            className="w-full rounded border border-[var(--vz-divider)] bg-transparent px-2 py-1 font-mono"
-          />
-          <button
-            type="button"
-            disabled={checking}
-            onClick={handleCheckUpdate}
-            className="vz-btn flex items-center gap-1.5 rounded bg-[#5CE1E6] px-3 py-1.5 font-black text-[#111111]"
+        {/* Left Nav + Right Form */}
+        <div className="grid min-h-[380px] grid-cols-[190px_1fr]">
+          <nav
+            aria-label="Settings Categories"
+            className="flex flex-col gap-1 border-r border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            {checking ? "Checking..." : "Check for Updates"}
-          </button>
-          {otaInfo && (
-            <div className="rounded border border-[var(--vz-divider)] p-2">
-              <div className="font-bold">
-                Current: v{otaInfo.currentVersion} · Latest: v{otaInfo.latestVersion}
-              </div>
-              <div className="text-[var(--vz-muted)]">{otaInfo.message}</div>
+            {navItems.map(({ id, label, icon: Icon }) => {
+              const active = section === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSection(id)}
+                  className={`flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
+                      : "text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface)] hover:text-[var(--vz-text-primary)]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex flex-col justify-between gap-4 p-5">
+            <div className="flex flex-col gap-4">
+              {section === "general" && (
+                <>
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-[var(--vz-text-primary)]">
+                        Request Timeout (ms)
+                      </span>
+                      <span className="text-[var(--vz-text-muted)]">
+                        Abort idle requests after threshold
+                      </span>
+                    </div>
+                    <input
+                      type="number"
+                      aria-label="Request Timeout in milliseconds"
+                      value={defaults.timeoutMs}
+                      onChange={(e) => updateDefaults({ timeoutMs: Number(e.target.value) })}
+                      className="h-9 w-28 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-right font-mono tabular-nums text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+                    />
+                  </div>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-[var(--vz-border-card)] pt-3">
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-[var(--vz-text-primary)]">
+                        SSL Certificate Verification
+                      </span>
+                      <span className="text-[var(--vz-text-muted)]">
+                        Verify TLS certificates on HTTPS requests
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={defaults.verifySsl}
+                      onChange={(e) => updateDefaults({ verifySsl: e.target.checked })}
+                      className="h-4 w-4 rounded accent-[var(--vz-primary)]"
+                    />
+                  </label>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-[var(--vz-border-card)] pt-3">
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-[var(--vz-text-primary)]">
+                        Follow HTTP Redirects
+                      </span>
+                      <span className="text-[var(--vz-text-muted)]">
+                        Automatically follow 3xx responses
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={defaults.followRedirects}
+                      onChange={(e) => updateDefaults({ followRedirects: e.target.checked })}
+                      className="h-4 w-4 rounded accent-[var(--vz-primary)]"
+                    />
+                  </label>
+
+                  <div className="flex items-center justify-between gap-4 border-t border-[var(--vz-border-card)] pt-3">
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-[var(--vz-text-primary)]">
+                        Color Theme
+                      </span>
+                      <span className="text-[var(--vz-text-muted)]">
+                        Current: {theme === "light" ? "Light Airy" : "Dark Slate Navy"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={toggleTheme}
+                      className="vz-btn-pill h-8 rounded-full px-3 text-xs font-semibold"
+                    >
+                      Switch to {theme === "light" ? "Dark" : "Light"}
+                    </button>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-[var(--vz-border-card)] pt-3">
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-[var(--vz-text-primary)]">
+                        Always on Top
+                      </span>
+                      <span className="text-[var(--vz-text-muted)]">
+                        Float Velloz above reference windows
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={alwaysOnTop}
+                      onChange={toggleAlwaysOnTop}
+                      className="h-4 w-4 rounded accent-[var(--vz-primary)]"
+                    />
+                  </label>
+                </>
+              )}
+
+              {section === "network" && (
+                <div className="flex flex-col gap-2">
+                  <label className="font-semibold text-[var(--vz-text-primary)]">
+                    Default HTTP/HTTPS Proxy URL
+                  </label>
+                  <input
+                    value={defaults.proxyUrl}
+                    onChange={(e) => updateDefaults({ proxyUrl: e.target.value })}
+                    placeholder="http://127.0.0.1:8888"
+                    className="h-10 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none"
+                  />
+                </div>
+              )}
+
+              {section === "certificates" && (
+                <p className="text-[var(--vz-text-secondary)]">
+                  TLS verification uses rustls system roots by default. Disable SSL Certificate
+                  Verification in General settings for local self-signed development endpoints.
+                </p>
+              )}
+
+              {section === "shortcuts" && (
+                <div className="flex flex-col gap-2">
+                  {[
+                    ["Send Active Request", "⌘↵ / Ctrl+Enter"],
+                    ["Save Request to Collection", "⌘S / Ctrl+S"],
+                    ["Open Command Palette", "⌘K / Ctrl+K"],
+                    ["Switch / Quick-Edit Environment", "⌘E / Ctrl+E"],
+                    ["New HTTP Tab", "⌘T / ⌘N"],
+                    ["Import Dialog", "⌘I / Ctrl+I"],
+                  ].map(([label, keys]) => (
+                    <div
+                      key={label}
+                      className="flex items-center justify-between rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-3 py-2"
+                    >
+                      <span className="font-medium text-[var(--vz-text-primary)]">{label}</span>
+                      <span className="font-mono text-[11px] font-semibold text-[var(--vz-primary)]">
+                        {keys}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {section === "storage" && (
+                <p className="text-[var(--vz-text-secondary)]">
+                  Velloz stores all workspaces, collections, environments, cookies, history, and
+                  workbench sessions locally as clean JSON files inside your OS application data
+                  directory. Secret Current Values never leave your machine.
+                </p>
+              )}
+
+              {section === "updates" && (
+                <div className="flex flex-col gap-3">
+                  <input
+                    value={githubRepo}
+                    onChange={(e) => setGithubRepo(e.target.value)}
+                    placeholder="GitHub owner/repo"
+                    className="h-9 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none"
+                  />
+                  <input
+                    value={manifestUrl}
+                    onChange={(e) => setManifestUrl(e.target.value)}
+                    placeholder="Optional custom JSON manifest URL"
+                    className="h-9 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={checking}
+                    onClick={() => void handleCheckUpdate()}
+                    className="vz-btn-primary inline-flex h-9 w-fit items-center gap-2 rounded-full px-4 text-xs font-semibold"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {checking ? "Checking..." : "Check for Updates"}
+                  </button>
+                  {otaInfo && (
+                    <div className="rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3">
+                      <div className="font-semibold text-[var(--vz-text-primary)]">
+                        Current: v{otaInfo.currentVersion} · Latest: v{otaInfo.latestVersion}
+                      </div>
+                      <div className="text-[var(--vz-text-muted)]">{otaInfo.message}</div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-          )}
-        </section>
+
+            <div className="flex items-center justify-end gap-2 border-t border-[var(--vz-border-card)] pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  resetDefaults();
+                  addConsoleLog("info", "Reset workspace settings to defaults.");
+                }}
+                className="vz-btn-pill h-9 rounded-full px-4 text-xs font-semibold"
+              >
+                Reset Defaults
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  addConsoleLog("info", "Saved workspace settings.");
+                  setSettingsModalOpen(false);
+                }}
+                className="vz-btn-primary h-9 rounded-full px-5 text-xs font-semibold"
+              >
+                Save Settings
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

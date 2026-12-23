@@ -12,7 +12,10 @@ export type SidebarView =
   | "environments"
   | "mocks"
   | "history"
+  | "runner"
   | "mcp";
+
+export type ResponseLayout = "bottom" | "right";
 
 export type TabKind =
   | "http"
@@ -106,21 +109,37 @@ export type BodyConfig =
       operationName?: string | null;
     };
 
+export type HttpVersionSetting = "auto" | "http1" | "http2";
+
 export interface RequestSettings {
+  httpVersion?: HttpVersionSetting;
   timeoutMs: number;
   followRedirects: boolean;
+  followOriginalHttpMethod?: boolean;
+  followAuthorizationHeader?: boolean;
+  removeRefererOnRedirect?: boolean;
   maxRedirects: number;
   verifySsl: boolean;
   proxyUrl?: string | null;
   useCookieJar: boolean;
 }
 
+export interface SavedExample {
+  id: string;
+  name: string;
+  status: number;
+  statusText?: string;
+  headers: KeyValue[];
+  body: string;
+}
+
 export interface RequestItem {
   id: string;
   name: string;
-  protocol?: string;
+  protocol?: "http" | "graphql" | "websocket" | "sse" | string;
   method: HttpMethod;
   url: string;
+  description?: string;
   params: KeyValue[];
   headers: KeyValue[];
   auth?: AuthConfig;
@@ -128,6 +147,7 @@ export interface RequestItem {
   preRequestScript: string;
   testScript: string;
   settings?: RequestSettings;
+  examples?: SavedExample[];
 }
 
 export interface Folder {
@@ -176,18 +196,22 @@ export interface HttpResponse {
   resolvedUrl?: string;
   resolvedMethod?: string;
   contentType?: string;
+  error?: string | null;
 }
 
 export interface HistoryEntry {
   id: string;
   workspaceId: string;
   method: HttpMethod;
+  protocol?: string;
   url: string;
   status: number;
+  statusText?: string;
   durationMs: number;
   sizeBytes: number;
   timestamp: string;
   request: RequestItem;
+  responsePreview?: HttpResponse;
 }
 
 export interface MockServerConfig {
@@ -205,6 +229,16 @@ export interface MockServerStatus {
   running: boolean;
   baseUrl: string;
   error?: string | null;
+}
+
+export interface MockHitEvent {
+  mockId: string;
+  method: string;
+  path: string;
+  status: number;
+  example?: string | null;
+  durationMs: number;
+  timestamp: string;
 }
 
 export interface GraphQLField {
@@ -268,6 +302,7 @@ export interface WorkbenchTab {
   collectionId?: string | null;
   folderId?: string | null;
   dirty: boolean;
+  connected?: boolean;
   request?: RequestItem;
 }
 

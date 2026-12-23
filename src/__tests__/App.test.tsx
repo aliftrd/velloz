@@ -1,0 +1,343 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import { App } from "../App";
+import { useWorkbenchStore } from "../store/useWorkbenchStore";
+
+const initialState = useWorkbenchStore.getState();
+
+describe("App — Velloz Stitch Workbench Integration", () => {
+  beforeEach(() => {
+    window.localStorage?.clear();
+    useWorkbenchStore.setState(initialState, true);
+    document.documentElement.dataset.theme = "light";
+  });
+
+  it("starts completely empty with pure vector Pingo mascot and zero raster images", () => {
+    const { container } = render(<App />);
+
+    expect(screen.getByRole("navigation", { name: "Primary Navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Collections" })).toBeInTheDocument();
+    expect(screen.getByText("No collections yet")).toBeInTheDocument();
+    expect(screen.getByText("Ready to explore your APIs")).toBeInTheDocument();
+
+    // Pure vector mascot guarantee across entire app
+    expect(container.querySelectorAll('svg[role="img"]').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelector("img")).toBeNull();
+
+    // Console empty state when expanded
+    fireEvent.click(screen.getByRole("button", { name: "Expand console" }));
+    expect(screen.getByText("No console output yet")).toBeInTheDocument();
+  });
+
+  it("navigates across all 6 IconRail views cleanly in empty state and hides sidebar toggle when not applicable", async () => {
+    render(<App />);
+
+    // AI Assistant removed
+    expect(screen.queryByRole("button", { name: /Postbot AI/i })).not.toBeInTheDocument();
+    // Collections has collapsible sidebar
+    expect(screen.getByRole("button", { name: /Collapse sidebar/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Environments" }));
+    expect(screen.getByRole("heading", { name: "Environments" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Collapse sidebar|Expand sidebar/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mocks" }));
+    expect(screen.getByRole("heading", { name: "Mock Servers" })).toBeInTheDocument();
+    expect(screen.getByText("No mock servers yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Collapse sidebar|Expand sidebar/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    expect(screen.getByRole("heading", { name: "History" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Collapse sidebar|Expand sidebar/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Runner" }));
+    expect(screen.getByRole("heading", { name: "Run Suites" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Collapse sidebar/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "MCP Server" }));
+    expect(await screen.findByRole("heading", { name: /MCP Tools/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Collapse sidebar|Expand sidebar/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+    expect(screen.getByRole("heading", { name: "Collections" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Collapse sidebar/i })).toBeInTheDocument();
+  });
+
+  it("opens and Escape-closes Command Palette, Variables Inspector, Import, Env Switcher, and Settings dialogs", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Global search" }));
+    expect(screen.getByRole("dialog", { name: "Command Palette" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Command Palette" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Variables quick inspector" }));
+    expect(screen.getByRole("dialog", { name: "Variables Inspector" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Import$/i }));
+    expect(screen.getByRole("dialog", { name: /Import/i })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("button", { name: /No Env/i }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Workspace settings" }));
+    expect(screen.getByRole("dialog", { name: "Workspace Settings" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+  });
+
+  it("confirms closing unsaved tabs on Cmd+W and closes saved tabs immediately", () => {
+    render(<App />);
+    act(() => {
+      const t1 = useWorkbenchStore.getState().openNewTab("http", "Tab One");
+      useWorkbenchStore.getState().openNewTab("http", "Tab Two");
+      // Mark Tab One as saved (clean), keep Tab Two dirty
+      useWorkbenchStore.setState((s) => ({
+        tabs: s.tabs.map((t) => (t.id === t1.id ? { ...t, dirty: false } : t)),
+      }));
+    });
+    expect(useWorkbenchStore.getState().tabs).toHaveLength(2);
+
+    // Cmd+W on dirty Tab Two opens confirmation dialog; Cancel keeps it
+    fireEvent.keyDown(window, { key: "w", metaKey: true });
+    const dlg = screen.getByRole("alertdialog");
+    expect(within(dlg).getByText(/Unsaved changes in "Tab Two"/i)).toBeInTheDocument();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
+    expect(useWorkbenchStore.getState().tabs).toHaveLength(2);
+
+    // Cmd+W again -> Don't Save closes Tab Two
+    fireEvent.keyDown(window, { key: "w", metaKey: true });
+    const dlg2 = screen.getByRole("alertdialog");
+    fireEvent.click(within(dlg2).getByRole("button", { name: "Don't Save" }));
+    expect(useWorkbenchStore.getState().tabs).toHaveLength(1);
+    expect(useWorkbenchStore.getState().tabs[0].title).toBe("Tab One");
+
+    // Cmd+W on clean Tab One closes immediately without dialog
+    fireEvent.keyDown(window, { key: "w", metaKey: true });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(useWorkbenchStore.getState().tabs).toHaveLength(0);
+  });
+
+  it("toggles Dark/Light mode and switches Response Layout", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Toggle color theme" }));
+    expect(useWorkbenchStore.getState().theme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+
+    fireEvent.click(screen.getByRole("button", { name: "Layout preferences" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Right$/i }));
+    expect(useWorkbenchStore.getState().responseLayout).toBe("right");
+  });
+
+  it("creates, renames, duplicates, moves out of folder, and deletes collections, folders, and requests", () => {
+    render(<App />);
+    const sidebar = screen.getByRole("complementary", { name: "Collections Explorer" });
+
+    // Create collection, folder, and request
+    const col = useWorkbenchStore.getState().createCollection("Main API");
+    act(() => {
+      useWorkbenchStore.getState().createFolder(col.id, "Users");
+    });
+    const folderId = useWorkbenchStore.getState().collections[0].folders[0].id;
+    act(() => {
+      useWorkbenchStore.getState().createRequestInCollection(col.id, folderId, "http");
+    });
+
+    // Rename Collection inline
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Rename collection Main API" }));
+    const colInput = within(sidebar).getByRole("textbox", { name: "Rename collection Main API" });
+    fireEvent.change(colInput, { target: { value: "Core API" } });
+    fireEvent.keyDown(colInput, { key: "Enter" });
+    expect(useWorkbenchStore.getState().collections[0].name).toBe("Core API");
+
+    // Rename Folder inline
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Rename folder Users" }));
+    const fldInput = within(sidebar).getByRole("textbox", { name: "Rename folder Users" });
+    fireEvent.change(fldInput, { target: { value: "Accounts" } });
+    fireEvent.keyDown(fldInput, { key: "Enter" });
+    expect(useWorkbenchStore.getState().collections[0].folders[0].name).toBe("Accounts");
+
+    // Move request OUT of folder via context menu
+    fireEvent.click(within(sidebar).getByRole("button", { name: "More actions for New Request" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move Out of Folder" }));
+    expect(useWorkbenchStore.getState().collections[0].requests).toHaveLength(1);
+    expect(useWorkbenchStore.getState().collections[0].folders[0].requests).toHaveLength(0);
+
+    // Duplicate & delete folder (with confirmation dialog: cancel keeps it, confirm deletes it)
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Duplicate folder Accounts" }));
+    expect(within(sidebar).getByText("Accounts (Copy)")).toBeInTheDocument();
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Delete folder Accounts (Copy)" }));
+    const cancelDialog = screen.getByRole("alertdialog");
+    expect(within(cancelDialog).getByText(/Delete folder "Accounts \(Copy\)"/i)).toBeInTheDocument();
+    fireEvent.click(within(cancelDialog).getByRole("button", { name: "Cancel" }));
+    expect(within(sidebar).getByText("Accounts (Copy)")).toBeInTheDocument();
+
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Delete folder Accounts (Copy)" }));
+    const confirmFolderDialog = screen.getByRole("alertdialog");
+    fireEvent.click(within(confirmFolderDialog).getByRole("button", { name: "Delete" }));
+    expect(within(sidebar).queryByText("Accounts (Copy)")).not.toBeInTheDocument();
+
+    // Delete collection cleanly via confirmation dialog
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Delete collection Core API" }));
+    const confirmColDialog = screen.getByRole("alertdialog");
+    expect(within(confirmColDialog).getByText(/Delete "Core API"/i)).toBeInTheDocument();
+    fireEvent.click(within(confirmColDialog).getByRole("button", { name: "Delete" }));
+    expect(useWorkbenchStore.getState().collections).toHaveLength(0);
+    expect(within(sidebar).getByText("No collections yet")).toBeInTheDocument();
+  });
+
+  it("renders Docs (Markdown), unified Body raw/binary, Scripts (vz), Settings, Cookies, and Colored Response", () => {
+    render(<App />);
+    act(() => {
+      useWorkbenchStore.getState().openNewTab("http", "Users Endpoint");
+    });
+
+    const tablist = screen.getByRole("tablist", { name: "Request configuration sections" });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent?.replace(/\d+/g, "").trim())).toEqual([
+      "Docs",
+      "Params",
+      "Authorization",
+      "Headers",
+      "Body",
+      "Scripts",
+      "Settings",
+    ]);
+
+    // Docs Markdown editing & preview
+    fireEvent.click(within(tablist).getByRole("tab", { name: /Docs/i }));
+    const mdInput = screen.getByRole("textbox", { name: "Request Markdown documentation" });
+    fireEvent.change(mdInput, { target: { value: "# Custom MD Heading\n\nHello **Velloz**" } });
+    expect(screen.getByText("Custom MD Heading")).toBeInTheDocument();
+
+    // Body unified raw (no redundant json button) + binary
+    fireEvent.click(within(tablist).getByRole("tab", { name: /Body/i }));
+    expect(screen.queryByRole("button", { name: /^json$/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^raw$/i }));
+    expect(screen.getByRole("combobox", { name: "Raw body language" })).toHaveValue("json");
+    fireEvent.click(screen.getByRole("button", { name: "binary" }));
+    expect(screen.getByLabelText("Binary File Path")).toBeInTheDocument();
+
+    // Unsaved dot lives inside close button slot
+    const closeBtn = screen.getByRole("button", { name: "Close Users Endpoint" });
+    expect(within(closeBtn).getByLabelText("Unsaved changes")).toBeInTheDocument();
+
+    // Scripts tab uses vz
+    fireEvent.click(within(tablist).getByRole("tab", { name: /Scripts/i }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Response < 2s" }));
+    expect(useWorkbenchStore.getState().tabs[0].request?.testScript).toContain(
+      "vz.response.responseTime",
+    );
+
+    // Settings tab toggles update request.settings
+    fireEvent.click(within(tablist).getByRole("tab", { name: /Settings/i }));
+    fireEvent.change(screen.getByRole("combobox", { name: "HTTP version" }), {
+      target: { value: "http2" },
+    });
+    fireEvent.click(screen.getByRole("switch", { name: "Enable SSL certificate verification" }));
+    expect(useWorkbenchStore.getState().tabs[0].request?.settings?.httpVersion).toBe("http2");
+    expect(useWorkbenchStore.getState().tabs[0].request?.settings?.verifySsl).toBe(false);
+
+    // Colored response viewer
+    const firstTabId = useWorkbenchStore.getState().tabs[0].id;
+    act(() => {
+      useWorkbenchStore.getState().setTabResponse(firstTabId, {
+        status: 200,
+        statusText: "OK",
+        headers: [{ id: "h1", key: "content-type", value: "application/json", enabled: true }],
+        body: JSON.stringify({ id: 42, ok: true, empty: null, name: "Pingo" }),
+        isBinary: false,
+        sizeBytes: 48,
+        timing: { dnsMs: 1, tcpMs: 2, tlsMs: 3, ttfbMs: 12, downloadMs: 1, totalMs: 19 },
+        tests: [],
+        consoleLogs: [],
+        contentType: "application/json",
+      });
+    });
+    expect(screen.getByText('"name"')).toBeInTheDocument();
+    expect(screen.getByText('"Pingo"')).toBeInTheDocument();
+  });
+
+  it("highlights unresolved vs resolved {{variables}} in URL bar and renders request ERROR in ResponsePane", () => {
+    const { container } = render(<App />);
+    act(() => {
+      useWorkbenchStore.getState().openNewTab("http", "Login Request");
+    });
+
+    const urlInput = screen.getByRole("textbox", { name: "Request URL" });
+    fireEvent.change(urlInput, { target: { value: "http://{{baseurl}}/fp/api/login" } });
+
+    // Unresolved {{baseurl}} token is highlighted in red/unresolved state
+    const unresolvedToken = container.querySelector('[data-var-state="unresolved"]');
+    expect(unresolvedToken).not.toBeNull();
+    expect(unresolvedToken?.textContent).toBe("{{baseurl}}");
+
+    // Once active environment defines baseurl, token switches to resolved blue state
+    act(() => {
+      useWorkbenchStore.getState().addEnvironment({
+        id: "env-local",
+        workspaceId: useWorkbenchStore.getState().activeWorkspaceId,
+        name: "Local",
+        revision: 1,
+        variables: [
+          {
+            id: "v-base",
+            key: "baseurl",
+            initialValue: "localhost:8080",
+            currentValue: "localhost:8080",
+            enabled: true,
+            secret: false,
+          },
+        ],
+      });
+    });
+    const resolvedToken = container.querySelector('[data-var-state="resolved"]') as HTMLElement | null;
+    expect(resolvedToken).not.toBeNull();
+    expect(resolvedToken?.textContent).toBe("{{baseurl}}");
+
+    // Hovering over the {{baseurl}} token shows value popover with scope + value
+    resolvedToken!.getBoundingClientRect = () =>
+      ({
+        left: 60,
+        right: 140,
+        top: 10,
+        bottom: 30,
+        width: 80,
+        height: 20,
+        x: 60,
+        y: 10,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    fireEvent.mouseMove(urlInput, { clientX: 90, clientY: 20 });
+    const tooltip = screen.getByRole("tooltip", { name: "Variable baseurl" });
+    expect(within(tooltip).getByText("{{baseurl}}")).toBeInTheDocument();
+    expect(within(tooltip).getByText("ENV · Local")).toBeInTheDocument();
+    expect(within(tooltip).getByText("localhost:8080")).toBeInTheDocument();
+
+    // Render request error directly in ResponsePane
+    const tabId = useWorkbenchStore.getState().tabs[0].id;
+    act(() => {
+      useWorkbenchStore.getState().setTabResponse(tabId, {
+        status: 0,
+        statusText: "Error",
+        headers: [],
+        body: "",
+        isBinary: false,
+        sizeBytes: 0,
+        timing: { dnsMs: 0, tcpMs: 0, tlsMs: 0, ttfbMs: 0, downloadMs: 0, totalMs: 0 },
+        tests: [],
+        consoleLogs: [],
+        error: "builder error for url (http://{{baseurl}}/fp/api/login)",
+      });
+    });
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("builder error for url (http://{{baseurl}}/fp/api/login)");
+    expect(screen.getByText("ERROR")).toBeInTheDocument();
+    expect(screen.getByText("Could not send request")).toBeInTheDocument();
+    expect(screen.getByText(/Unresolved variable/i)).toBeInTheDocument();
+  });
+});

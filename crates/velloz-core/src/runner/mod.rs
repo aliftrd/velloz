@@ -244,46 +244,91 @@ impl CollectionRunner {
     }
 }
 
-/// Flattens runnable requests (excluding WS/SSE) in execution order from a collection or targeted folder.
+/// Flattens runnable requests (excluding WS/SSE) in execution order from a collection or targeted folder,
+/// cascading Collection -> Folder -> Request pre-request & test scripts.
 pub fn collect_run_requests(collection: &Collection, folder_id: Option<&str>) -> Vec<RequestItem> {
     fn is_runnable(req: &RequestItem) -> bool {
         !matches!(req.protocol.as_str(), "websocket" | "sse")
     }
 
-    fn walk_folder(folder: &Folder, out: &mut Vec<RequestItem>) {
-        out.extend(folder.requests.iter().filter(|r| is_runnable(r)).cloned());
-        for sub in &folder.folders {
-            walk_folder(sub, out);
-        }
+    fn join_scripts(parts: &[&str]) -> String {
+        parts
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n")
     }
 
-    fn find_folder<'a>(folders: &'a [Folder], target: &str) -> Option<&'a Folder> {
+    fn with_cascaded_scripts(
+        req: &RequestItem,
+        pre_chain: &[&str],
+        test_chain: &[&str],
+    ) -> RequestItem {
+        let mut cloned = req.clone();
+        let mut pre_parts = pre_chain.to_vec();
+        pre_parts.push(&req.pre_request_script);
+        cloned.pre_request_script = join_scripts(&pre_parts);
+
+        let mut test_parts = test_chain.to_vec();
+        test_parts.push(&req.test_script);
+        cloned.test_script = join_scripts(&test_parts);
+        cloned
+    }
+
+    fn walk_folder<'a>(
+        folder: &'a Folder,
+        pre_chain: &mut Vec<&'a str>,
+        test_chain: &mut Vec<&'a str>,
+        out: &mut Vec<RequestItem>,
+    ) {
+        pre_chain.push(&folder.pre_request_script);
+        test_chain.push(&folder.test_script);
+        for r in folder.requests.iter().filter(|r| is_runnable(r)) {
+            out.push(with_cascaded_scripts(r, pre_chain, test_chain));
+        }
+        for sub in &folder.folders {
+            walk_folder(sub, pre_chain, test_chain, out);
+        }
+        pre_chain.pop();
+        test_chain.pop();
+    }
+
+    fn find_and_walk<'a>(
+        folders: &'a [Folder],
+        target: &str,
+        pre_chain: &mut Vec<&'a str>,
+        test_chain: &mut Vec<&'a str>,
+        out: &mut Vec<RequestItem>,
+    ) -> bool {
         for f in folders {
             if f.id == target {
-                return Some(f);
+                walk_folder(f, pre_chain, test_chain, out);
+                return true;
             }
-            if let Some(found) = find_folder(&f.folders, target) {
-                return Some(found);
+            pre_chain.push(&f.pre_request_script);
+            test_chain.push(&f.test_script);
+            if find_and_walk(&f.folders, target, pre_chain, test_chain, out) {
+                return true;
             }
+            pre_chain.pop();
+            test_chain.pop();
         }
-        None
+        false
     }
 
     let mut out = Vec::new();
+    let mut pre_chain: Vec<&str> = vec![&collection.pre_request_script];
+    let mut test_chain: Vec<&str> = vec![&collection.test_script];
+
     if let Some(fid) = folder_id {
-        if let Some(folder) = find_folder(&collection.folders, fid) {
-            walk_folder(folder, &mut out);
-        }
+        find_and_walk(&collection.folders, fid, &mut pre_chain, &mut test_chain, &mut out);
     } else {
-        out.extend(
-            collection
-                .requests
-                .iter()
-                .filter(|r| is_runnable(r))
-                .cloned(),
-        );
+        for r in collection.requests.iter().filter(|r| is_runnable(r)) {
+            out.push(with_cascaded_scripts(r, &pre_chain, &test_chain));
+        }
         for folder in &collection.folders {
-            walk_folder(folder, &mut out);
+            walk_folder(folder, &mut pre_chain, &mut test_chain, &mut out);
         }
     }
     out

@@ -84,19 +84,25 @@ impl HttpMethod {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct KeyValue {
     pub id: String,
     pub key: String,
     pub value: String,
     #[serde(default)]
     pub initial_value: String,
+    #[serde(default)]
     pub description: Option<String>,
+    #[serde(default = "default_true")]
     pub enabled: bool,
     #[serde(default)]
     pub is_file: bool,
     #[serde(default)]
     pub file_path: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -106,27 +112,40 @@ pub enum AuthConfig {
     Inherit,
     None,
     Bearer {
+        #[serde(default)]
         token: String,
     },
     Basic {
+        #[serde(default)]
         username: String,
+        #[serde(default)]
         password: String,
     },
     ApiKey {
+        #[serde(default)]
         key: String,
+        #[serde(default)]
         value: String,
-        #[serde(rename = "in")]
+        #[serde(rename = "in", default)]
         location: ApiKeyLocation,
     },
+    #[serde(rename_all = "camelCase")]
     OAuth2 {
+        #[serde(default, alias = "grant_type")]
         grant_type: String,
+        #[serde(default, alias = "token_url")]
         token_url: String,
+        #[serde(default, alias = "auth_url")]
         auth_url: Option<String>,
+        #[serde(default, alias = "client_id")]
         client_id: String,
+        #[serde(default, alias = "client_secret")]
         client_secret: Option<String>,
-        scope: Option<String>,
         #[serde(default)]
+        scope: Option<String>,
+        #[serde(default, alias = "header_prefix")]
         header_prefix: Option<String>,
+        #[serde(default, alias = "access_token")]
         access_token: Option<String>,
     },
 }
@@ -145,30 +164,44 @@ pub enum BodyConfig {
     #[default]
     None,
     Raw {
+        #[serde(default)]
         language: String,
+        #[serde(default)]
         content: String,
     },
     UrlEncoded {
+        #[serde(default)]
         entries: Vec<KeyValue>,
     },
     FormData {
+        #[serde(default)]
         entries: Vec<KeyValue>,
     },
+    #[serde(rename_all = "camelCase")]
     Binary {
+        #[serde(default, alias = "file_path")]
         file_path: String,
     },
+    #[serde(rename_all = "camelCase")]
     Graphql {
+        #[serde(default)]
         query: String,
+        #[serde(default)]
         variables: String,
+        #[serde(default, alias = "operation_name")]
         operation_name: Option<String>,
     },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct RequestSettings {
+    pub http_version: String,
     pub timeout_ms: u64,
     pub follow_redirects: bool,
+    pub follow_original_http_method: bool,
+    pub follow_authorization_header: bool,
+    pub remove_referer_on_redirect: bool,
     pub max_redirects: u32,
     pub verify_ssl: bool,
     pub proxy_url: Option<String>,
@@ -178,8 +211,12 @@ pub struct RequestSettings {
 impl Default for RequestSettings {
     fn default() -> Self {
         Self {
+            http_version: "auto".to_string(),
             timeout_ms: 30_000,
             follow_redirects: true,
+            follow_original_http_method: false,
+            follow_authorization_header: false,
+            remove_referer_on_redirect: false,
             max_redirects: 10,
             verify_ssl: true,
             proxy_url: None,
@@ -207,16 +244,25 @@ pub struct RequestItem {
     pub name: String,
     #[serde(default = "default_protocol")]
     pub protocol: String,
+    #[serde(default)]
     pub method: HttpMethod,
+    #[serde(default)]
     pub url: String,
     #[serde(default)]
     pub description: Option<String>,
+    #[serde(default)]
     pub params: Vec<KeyValue>,
+    #[serde(default)]
     pub headers: Vec<KeyValue>,
+    #[serde(default)]
     pub auth: AuthConfig,
+    #[serde(default)]
     pub body: BodyConfig,
+    #[serde(default)]
     pub pre_request_script: String,
+    #[serde(default)]
     pub test_script: String,
+    #[serde(default)]
     pub settings: RequestSettings,
     #[serde(default)]
     pub examples: Vec<SavedExample>,
@@ -254,10 +300,15 @@ pub struct Folder {
     pub name: String,
     #[serde(default)]
     pub description: Option<String>,
+    #[serde(default)]
     pub auth: AuthConfig,
+    #[serde(default)]
     pub pre_request_script: String,
+    #[serde(default)]
     pub test_script: String,
+    #[serde(default)]
     pub folders: Vec<Folder>,
+    #[serde(default)]
     pub requests: Vec<RequestItem>,
 }
 
@@ -267,14 +318,26 @@ pub struct Collection {
     pub id: String,
     pub workspace_id: String,
     pub name: String,
+    #[serde(default)]
     pub description: Option<String>,
+    #[serde(default)]
     pub auth: AuthConfig,
+    #[serde(default)]
     pub variables: Vec<EnvVariable>,
+    #[serde(default)]
     pub pre_request_script: String,
+    #[serde(default)]
     pub test_script: String,
+    #[serde(default)]
     pub folders: Vec<Folder>,
+    #[serde(default)]
     pub requests: Vec<RequestItem>,
+    #[serde(default = "default_revision")]
     pub revision: u64,
+}
+
+fn default_revision() -> u64 {
+    1
 }
 
 impl Collection {
@@ -300,8 +363,11 @@ impl Collection {
 pub struct EnvVariable {
     pub id: String,
     pub key: String,
+    #[serde(default)]
     pub initial_value: String,
+    #[serde(default)]
     pub current_value: String,
+    #[serde(default = "default_true")]
     pub enabled: bool,
     #[serde(default)]
     pub secret: bool,
@@ -335,7 +401,9 @@ pub struct Environment {
     pub id: String,
     pub workspace_id: String,
     pub name: String,
+    #[serde(default)]
     pub variables: Vec<EnvVariable>,
+    #[serde(default = "default_revision")]
     pub revision: u64,
 }
 
@@ -511,6 +579,7 @@ pub enum SidebarView {
     Environments,
     Mocks,
     History,
+    Runner,
     Mcp,
 }
 
@@ -544,7 +613,7 @@ pub struct WorkbenchSession {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct McpSettings {
     pub enabled: bool,
     pub port: u16,
@@ -592,5 +661,63 @@ impl Default for AppSettings {
             ota_manifest_url: None,
             extra: HashMap::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deserializes_minimal_ts_request_without_settings_or_auth() {
+        let raw = r#"{
+            "id": "req-1",
+            "name": "/api/v1/users",
+            "method": "GET",
+            "url": "https://httpbin.org/get?limit=20",
+            "params": [],
+            "headers": [],
+            "body": { "mode": "none" },
+            "preRequestScript": "",
+            "testScript": ""
+        }"#;
+
+        let parsed: RequestItem = serde_json::from_str(raw).expect("minimal RequestItem must parse");
+        assert_eq!(parsed.method, HttpMethod::Get);
+        assert_eq!(parsed.settings.timeout_ms, 30_000);
+        assert!(parsed.settings.follow_redirects);
+        assert!(parsed.settings.verify_ssl);
+        assert!(matches!(parsed.auth, AuthConfig::Inherit));
+    }
+
+    #[test]
+    fn deserializes_minimal_ts_collection_and_folder() {
+        let raw = r#"{
+            "id": "col-1",
+            "workspaceId": "ws-1",
+            "name": "Main API Suite",
+            "folders": [
+                {
+                    "id": "fld-1",
+                    "name": "Users",
+                    "folders": [],
+                    "requests": [
+                        {
+                            "id": "req-1",
+                            "name": "List Users",
+                            "method": "GET",
+                            "url": "https://httpbin.org/get"
+                        }
+                    ]
+                }
+            ],
+            "requests": [],
+            "revision": 1
+        }"#;
+
+        let col: Collection = serde_json::from_str(raw).expect("minimal Collection must parse");
+        assert_eq!(col.folders.len(), 1);
+        assert_eq!(col.folders[0].requests.len(), 1);
+        assert_eq!(col.folders[0].requests[0].settings.timeout_ms, 30_000);
     }
 }

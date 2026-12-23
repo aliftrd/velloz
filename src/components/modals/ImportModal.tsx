@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, FolderOpen, UploadCloud, X } from "lucide-react";
 import {
   importCurlCommand,
   importOpenApiSpec,
@@ -8,13 +8,15 @@ import {
   isTauriRuntime,
 } from "../../lib/tauri";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
+import { PingoMascot } from "../shared/PingoMascot";
 
-type ImportKind = "curl" | "postman_collection" | "postman_environment" | "openapi";
+type ImportTab = "file" | "paste" | "url";
 
 export function ImportModal() {
   const {
     importModalOpen,
     setImportModalOpen,
+    workspaces,
     activeWorkspaceId,
     openNewTab,
     addCollection,
@@ -22,89 +24,179 @@ export function ImportModal() {
     addConsoleLog,
   } = useWorkbenchStore();
 
-  const [kind, setKind] = useState<ImportKind>("curl");
+  const [mode, setMode] = useState<ImportTab>("paste");
   const [raw, setRaw] = useState("");
+  const [specUrl, setSpecUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!importModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setImportModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [importModalOpen, setImportModalOpen]);
 
   if (!importModalOpen) return null;
 
-  const handleImport = async () => {
-    setError(null);
-    if (!raw.trim()) {
-      setError("Paste a cURL command, Postman JSON, or OpenAPI 3.x spec.");
-      return;
-    }
-    try {
-      if (!isTauriRuntime()) {
-        if (kind === "curl") {
-          const urlMatch = raw.match(/https?:\/\/[^\s'"]+/);
-          openNewTab("http", "Imported cURL", {
-            id: `req-${Date.now()}`,
-            name: "Imported cURL",
-            method: raw.includes("-d ") || raw.includes("--data") ? "POST" : "GET",
-            url: urlMatch?.[0] ?? "",
-            params: [],
-            headers: [],
-            body: { mode: "none" },
-            preRequestScript: "",
-            testScript: "",
+  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId);
+
+  const importPayload = async (content: string) => {
+    const trimmed = content.trim();
+    if (!trimmed) throw new Error("Provide a cURL command, Postman JSON, or OpenAPI 3.x spec.");
+
+    const isCurl = trimmed.toLowerCase().startsWith("curl");
+    const isJson = trimmed.startsWith("{");
+
+    if (!isTauriRuntime()) {
+      if (isCurl) {
+        const urlMatch = trimmed.match(/https?:\/\/[^\s'"]+/);
+        openNewTab("http", "Imported cURL", {
+          id: `req-${Date.now()}`,
+          name: "Imported cURL",
+          method: trimmed.includes("-d ") || trimmed.includes("--data") ? "POST" : "GET",
+          url: urlMatch?.[0] ?? "",
+          params: [],
+          headers: [],
+          body: { mode: "none" },
+          preRequestScript: "",
+          testScript: "",
+        });
+        return;
+      }
+      if (isJson) {
+        const doc = JSON.parse(trimmed);
+        if (doc.values && Array.isArray(doc.values)) {
+          addEnvironment({
+            id: `env-${Date.now()}`,
+            workspaceId: activeWorkspaceId,
+            name: doc.name || "Imported Environment",
+            revision: 1,
+            variables: doc.values.map((v: { key: string; value?: string; enabled?: boolean }, idx: number) => ({
+              id: `v-${Date.now()}-${idx}`,
+              key: v.key,
+              initialValue: v.value ?? "",
+              currentValue: v.value ?? "",
+              enabled: v.enabled ?? true,
+            })),
           });
-          setImportModalOpen(false);
-          setRaw("");
           return;
         }
-        throw new Error("Full Postman/OpenAPI importer runs via the Tauri desktop backend.");
       }
+      throw new Error("Full Postman v2.1 & OpenAPI YAML importer runs via the Tauri desktop backend.");
+    }
 
-      if (kind === "curl") {
-        const req = await importCurlCommand(raw);
-        openNewTab("http", req.name, req);
-      } else if (kind === "postman_collection") {
-        const col = await importPostmanCollectionJson(activeWorkspaceId, raw);
-        addCollection(col);
-      } else if (kind === "postman_environment") {
-        const env = await importPostmanEnvironmentJson(activeWorkspaceId, raw);
+    if (isCurl) {
+      const req = await importCurlCommand(trimmed);
+      openNewTab("http", req.name, req);
+    } else if (isJson) {
+      const doc = JSON.parse(trimmed);
+      if (doc.values && Array.isArray(doc.values)) {
+        const env = await importPostmanEnvironmentJson(activeWorkspaceId, trimmed);
         addEnvironment(env);
+      } else if (doc.openapi || doc.swagger) {
+        const col = await importOpenApiSpec(activeWorkspaceId, trimmed);
+        addCollection(col);
       } else {
-        const col = await importOpenApiSpec(activeWorkspaceId, raw);
+        const col = await importPostmanCollectionJson(activeWorkspaceId, trimmed);
         addCollection(col);
       }
-
-      addConsoleLog("info", `Imported ${kind} successfully.`);
-      setRaw("");
-      setImportModalOpen(false);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+    } else {
+      const col = await importOpenApiSpec(activeWorkspaceId, trimmed);
+      addCollection(col);
     }
   };
 
+  const handleImport = async () => {
+    setError(null);
+    setImporting(true);
+    try {
+      let content = raw;
+      if (mode === "url") {
+        if (!specUrl.trim()) throw new Error("Enter an OpenAPI / Swagger JSON or YAML URL.");
+        const res = await fetch(specUrl.trim());
+        if (!res.ok) throw new Error(`HTTP ${res.status} fetching schema URL`);
+        content = await res.text();
+      }
+      await importPayload(content);
+      addConsoleLog("info", "Imported into workspace successfully.");
+      setRaw("");
+      setSpecUrl("");
+      setImportModalOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleFileChosen = async (file: File | undefined) => {
+    if (!file) return;
+    const text = await file.text();
+    setRaw(text);
+    setMode("paste");
+  };
+
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
-      <div className="vz-panel flex w-full max-w-xl flex-col gap-3 rounded-md p-4 text-xs">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-black uppercase">Import into Velloz</h2>
-          <button type="button" onClick={() => setImportModalOpen(false)}>
-            <X className="h-4 w-4" />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px]"
+      onClick={() => setImportModalOpen(false)}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-title"
+        onClick={(e) => e.stopPropagation()}
+        className="vz-modal flex w-full max-w-[560px] flex-col gap-5 rounded-3xl p-6 text-xs"
+      >
+        {/* Header with Pingo */}
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <PingoMascot
+              variant="import"
+              size={44}
+              className="shrink-0 rounded-2xl border border-[var(--vz-border-card)]"
+              label="Pingo ready to import"
+            />
+            <div className="flex flex-col gap-0.5">
+              <h2 id="import-title" className="text-lg font-bold text-[var(--vz-text-primary)]">
+                Import into Workspace
+              </h2>
+              <p className="text-xs text-[var(--vz-text-secondary)]">
+                Postman v2.1, OpenAPI 3.x, Insomnia, or cURL
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="Close import dialog"
+            onClick={() => setImportModalOpen(false)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+          >
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 font-bold">
+        {/* Mode Tabs */}
+        <div className="inline-flex w-fit items-center gap-1 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-1">
           {(
             [
-              ["curl", "cURL"],
-              ["postman_collection", "Postman v2.1"],
-              ["postman_environment", "Postman Env"],
-              ["openapi", "OpenAPI 3.x"],
+              ["file", "Upload File"],
+              ["paste", "Paste cURL / JSON"],
+              ["url", "From URL"],
             ] as const
           ).map(([id, label]) => (
             <button
               key={id}
               type="button"
-              onClick={() => setKind(id)}
-              className={`rounded border px-2.5 py-1 ${
-                kind === id
-                  ? "border-[var(--vz-ink)] bg-[#FDE047] text-[#111111]"
-                  : "border-[var(--vz-divider)]"
+              onClick={() => setMode(id)}
+              className={`rounded-full px-4 py-1 text-xs font-semibold transition-colors ${
+                mode === id
+                  ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
+                  : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
               }`}
             >
               {label}
@@ -112,31 +204,116 @@ export function ImportModal() {
           ))}
         </div>
 
-        <textarea
-          value={raw}
-          onChange={(e) => setRaw(e.target.value)}
-          rows={10}
-          placeholder="Paste raw cURL, Postman JSON, or OpenAPI JSON/YAML here..."
-          className="w-full rounded border border-[var(--vz-divider)] bg-transparent p-2 font-mono outline-none focus:border-[var(--vz-ink)]"
-        />
-
-        {error && <p className="font-bold text-[#FB7185]">{error}</p>}
-
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setImportModalOpen(false)}
-            className="vz-btn rounded-md bg-[var(--vz-panel)] px-3 py-1.5 font-bold"
+        {mode === "file" && (
+          <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              void handleFileChosen(e.dataTransfer.files[0]);
+            }}
+            className="flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] p-6 text-center"
           >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleImport}
-            className="vz-btn rounded-md bg-[#6EE7B7] px-3.5 py-1.5 font-black text-[#111111]"
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]">
+              <UploadCloud className="h-5 w-5" strokeWidth={1.75} />
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-semibold text-[var(--vz-text-primary)]">
+                Drop your collection or OpenAPI spec here
+              </span>
+              <span className="text-xs text-[var(--vz-text-muted)]">
+                Supports .json, .yaml, .yml up to 25 MB
+              </span>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,.yaml,.yml,.txt"
+              className="hidden"
+              onChange={(e) => void handleFileChosen(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="vz-btn-pill inline-flex h-9 items-center gap-2 rounded-full bg-[var(--vz-surface)] px-4 text-xs font-semibold"
+            >
+              <FolderOpen className="h-4 w-4" strokeWidth={1.75} /> Browse Files
+            </button>
+          </div>
+        )}
+
+        {mode === "paste" && (
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="curl-input"
+              className="text-xs font-semibold text-[var(--vz-text-secondary)]"
+            >
+              Paste cURL command, Postman JSON, or OpenAPI YAML/JSON
+            </label>
+            <textarea
+              id="curl-input"
+              rows={6}
+              value={raw}
+              onChange={(e) => setRaw(e.target.value)}
+              placeholder="curl -X GET https://api.velloz.com/v1/users -H 'Authorization: Bearer ...'"
+              className="w-full rounded-2xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+            />
+          </div>
+        )}
+
+        {mode === "url" && (
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="spec-url-input"
+              className="text-xs font-semibold text-[var(--vz-text-secondary)]"
+            >
+              OpenAPI / Swagger Schema URL
+            </label>
+            <input
+              id="spec-url-input"
+              type="url"
+              value={specUrl}
+              onChange={(e) => setSpecUrl(e.target.value)}
+              placeholder="https://api.velloz.com/openapi.json"
+              className="h-10 w-full rounded-2xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+            />
+          </div>
+        )}
+
+        {error && (
+          <p
+            className="rounded-xl px-3 py-2 text-xs font-semibold"
+            style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
           >
-            Import
-          </button>
+            {error}
+          </p>
+        )}
+
+        {/* Footer */}
+        <div className="flex items-center justify-between gap-3 border-t border-[var(--vz-border-card)] pt-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[var(--vz-text-muted)]">Target:</span>
+            <span className="rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-3 py-1 text-xs font-semibold text-[var(--vz-text-primary)]">
+              {activeWorkspace?.name ?? "Default Workspace"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(false)}
+              className="vz-btn-pill h-9 rounded-full px-4 text-xs font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={importing}
+              onClick={() => void handleImport()}
+              className="vz-btn-primary inline-flex h-9 items-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-60"
+            >
+              <Download className="h-4 w-4" strokeWidth={1.75} />
+              <span>{importing ? "Importing..." : "Import Now"}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

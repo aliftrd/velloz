@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Collection,
   CookieItem,
+  EnvVariable,
   Environment,
   GraphQLIntrospectionResult,
   HistoryEntry,
@@ -11,9 +12,45 @@ import type {
   MockServerConfig,
   MockServerStatus,
   RequestItem,
+  RequestSettings,
   RunnerSummary,
   Workspace,
 } from "../types/velloz";
+
+export const DEFAULT_REQUEST_SETTINGS: RequestSettings = {
+  httpVersion: "auto",
+  timeoutMs: 30_000,
+  followRedirects: true,
+  followOriginalHttpMethod: false,
+  followAuthorizationHeader: false,
+  removeRefererOnRedirect: false,
+  maxRedirects: 10,
+  verifySsl: true,
+  proxyUrl: null,
+  useCookieJar: true,
+};
+
+export function normalizeRequestItem(
+  request: RequestItem,
+  overrideSettings?: Partial<RequestSettings>,
+): RequestItem {
+  return {
+    ...request,
+    protocol: request.protocol ?? "http",
+    params: request.params ?? [],
+    headers: request.headers ?? [],
+    auth: request.auth ?? { type: "inherit" },
+    body: request.body ?? { mode: "none" },
+    preRequestScript: request.preRequestScript ?? "",
+    testScript: request.testScript ?? "",
+    settings: {
+      ...DEFAULT_REQUEST_SETTINGS,
+      ...(overrideSettings ?? {}),
+      ...(request.settings ?? {}),
+    },
+    examples: request.examples ?? [],
+  };
+}
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -33,6 +70,9 @@ export async function listWorkspaces(): Promise<Workspace[]> {
 }
 
 export async function createWorkspace(name: string): Promise<Workspace> {
+  if (!isTauriRuntime()) {
+    return { id: `ws-${Date.now()}`, name, mode: "personal", revision: 1 };
+  }
   return invoke<Workspace>("create_workspace", { name });
 }
 
@@ -46,9 +86,26 @@ export async function listCollections(workspaceId: string): Promise<Collection[]
   return invoke<Collection[]>("list_collections", { workspaceId });
 }
 
+function normalizeFolder(folder: Collection["folders"][number]): Collection["folders"][number] {
+  return {
+    ...folder,
+    folders: (folder.folders ?? []).map(normalizeFolder),
+    requests: (folder.requests ?? []).map((r) => normalizeRequestItem(r)),
+  };
+}
+
+export function normalizeCollection(collection: Collection): Collection {
+  return {
+    ...collection,
+    folders: (collection.folders ?? []).map(normalizeFolder),
+    requests: (collection.requests ?? []).map((r) => normalizeRequestItem(r)),
+  };
+}
+
 export async function saveCollection(collection: Collection): Promise<Collection> {
-  if (!isTauriRuntime()) return collection;
-  return invoke<Collection>("save_collection", { collection });
+  const normalized = normalizeCollection(collection);
+  if (!isTauriRuntime()) return normalized;
+  return invoke<Collection>("save_collection", { collection: normalized });
 }
 
 export async function deleteCollection(workspaceId: string, collectionId: string): Promise<void> {
@@ -57,8 +114,9 @@ export async function deleteCollection(workspaceId: string, collectionId: string
 }
 
 export async function exportCollectionPostman(collection: Collection): Promise<string> {
-  if (!isTauriRuntime()) return JSON.stringify(collection, null, 2);
-  return invoke<string>("export_collection_postman", { collection });
+  const normalized = normalizeCollection(collection);
+  if (!isTauriRuntime()) return JSON.stringify(normalized, null, 2);
+  return invoke<string>("export_collection_postman", { collection: normalized });
 }
 
 export async function listEnvironments(workspaceId: string): Promise<Environment[]> {
@@ -69,6 +127,26 @@ export async function listEnvironments(workspaceId: string): Promise<Environment
 export async function saveEnvironment(environment: Environment): Promise<Environment> {
   if (!isTauriRuntime()) return environment;
   return invoke<Environment>("save_environment", { environment });
+}
+
+export async function deleteEnvironment(workspaceId: string, environmentId: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("delete_environment", { workspaceId, environmentId });
+}
+
+export async function exportEnvironmentPostman(environment: Environment): Promise<string> {
+  if (!isTauriRuntime()) return JSON.stringify(environment, null, 2);
+  return invoke<string>("export_environment_postman", { environment });
+}
+
+export async function loadGlobals(workspaceId: string): Promise<EnvVariable[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<EnvVariable[]>("load_globals", { workspaceId });
+}
+
+export async function saveGlobals(workspaceId: string, globals: EnvVariable[]): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("save_globals", { workspaceId, globals });
 }
 
 export async function listCookies(): Promise<CookieItem[]> {
@@ -96,6 +174,11 @@ export async function listHistory(workspaceId: string): Promise<HistoryEntry[]> 
   return invoke<HistoryEntry[]>("list_history", { workspaceId });
 }
 
+export async function deleteHistoryEntry(workspaceId: string, entryId: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("delete_history_entry", { workspaceId, entryId });
+}
+
 export async function clearHistory(workspaceId: string): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke("clear_history", { workspaceId });
@@ -105,15 +188,23 @@ export async function sendHttpRequest(
   workspaceId: string,
   request: RequestItem,
   envVars: Record<string, string>,
+  overrideSettings?: Partial<RequestSettings>,
 ): Promise<HttpResponse> {
-  return invoke<HttpResponse>("send_http_request", { workspaceId, request, envVars });
+  return invoke<HttpResponse>("send_http_request", {
+    workspaceId,
+    request: normalizeRequestItem(request, overrideSettings),
+    envVars,
+  });
 }
 
 export async function introspectGraphql(
   request: RequestItem,
   envVars: Record<string, string>,
 ): Promise<GraphQLIntrospectionResult> {
-  return invoke<GraphQLIntrospectionResult>("introspect_graphql", { request, envVars });
+  return invoke<GraphQLIntrospectionResult>("introspect_graphql", {
+    request: normalizeRequestItem(request),
+    envVars,
+  });
 }
 
 export async function generateCodeSnippet(
@@ -121,10 +212,11 @@ export async function generateCodeSnippet(
   target: string,
   envVars: Record<string, string>,
 ): Promise<string> {
+  const normalized = normalizeRequestItem(request);
   if (!isTauriRuntime()) {
-    return `curl --location --request ${request.method} '${request.url}'`;
+    return `curl --location --request ${normalized.method} '${normalized.url}'`;
   }
-  return invoke<string>("generate_code_snippet", { request, target, envVars });
+  return invoke<string>("generate_code_snippet", { request: normalized, target, envVars });
 }
 
 export async function importCurlCommand(command: string): Promise<RequestItem> {
@@ -153,12 +245,14 @@ export async function importOpenApiSpec(
 }
 
 export async function runCollection(options: {
+  runId?: string;
   workspaceId: string;
   collectionId: string;
   folderId?: string | null;
   environmentId?: string | null;
   iterations: number;
   delayMs: number;
+  iterationData?: Record<string, string>[];
 }): Promise<RunnerSummary> {
   return invoke<RunnerSummary>("run_collection", { options });
 }
@@ -269,7 +363,12 @@ export async function runPostbotAssistant(input: {
       suggestedEndpoints: [],
     };
   }
-  return invoke<AiAssistantResult>("run_postbot_assistant", { input });
+  return invoke<AiAssistantResult>("run_postbot_assistant", {
+    input: {
+      ...input,
+      request: normalizeRequestItem(input.request),
+    },
+  });
 }
 
 export interface McpServerStatus {

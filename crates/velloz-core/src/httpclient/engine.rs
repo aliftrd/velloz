@@ -3,6 +3,9 @@ use crate::models::{
     ApiKeyLocation, AuthConfig, BodyConfig, CookieItem, HttpResponse, KeyValue, RequestItem,
     ResponseTiming,
 };
+use crate::scripting::runtime::{
+    ScriptPhase, ScriptRequestInfo, ScriptResponseContext, run_script_full,
+};
 use crate::vars::rawbody::{sanitize_raw_body, strip_json_comments};
 use crate::vars::{VariableContext, interpolate};
 use anyhow::{Context, Result};
@@ -25,6 +28,64 @@ pub async fn execute_http_request_with_cookies(
     ctx: &VariableContext,
     stored_cookies: &[CookieItem],
 ) -> Result<HttpResponse> {
+    let mut effective_ctx = ctx.clone();
+    let req_info = ScriptRequestInfo {
+        id: req.id.clone(),
+        name: req.name.clone(),
+        method: req.method.as_str().to_string(),
+        url: req.url.clone(),
+        headers: req
+            .headers
+            .iter()
+            .filter(|h| h.enabled && !h.key.is_empty())
+            .map(|h| (h.key.clone(), h.value.clone()))
+            .collect(),
+        body: match &req.body {
+            BodyConfig::Raw { content, .. } => content.clone(),
+            _ => String::new(),
+        },
+        iteration: 0,
+    };
+
+    let pre_result = run_script_full(
+        &req.pre_request_script,
+        ScriptPhase::PreRequest,
+        &effective_ctx,
+        Some(&req_info),
+        None,
+    );
+    for (k, v) in pre_result.env_updates {
+        match v {
+            Some(val) => {
+                effective_ctx.environment.insert(k, val);
+            }
+            None => {
+                effective_ctx.environment.remove(&k);
+            }
+        }
+    }
+    for (k, v) in pre_result.global_updates {
+        match v {
+            Some(val) => {
+                effective_ctx.globals.insert(k, val);
+            }
+            None => {
+                effective_ctx.globals.remove(&k);
+            }
+        }
+    }
+    for (k, v) in pre_result.collection_updates {
+        match v {
+            Some(val) => {
+                effective_ctx.collection.insert(k, val);
+            }
+            None => {
+                effective_ctx.collection.remove(&k);
+            }
+        }
+    }
+    let ctx = &effective_ctx;
+
     let mut raw_url = interpolate(&req.url, ctx).trim().to_string();
     if !raw_url.contains("://") && !raw_url.is_empty() {
         raw_url = format!("http://{raw_url}");
@@ -141,7 +202,18 @@ pub async fn execute_http_request_with_cookies(
 
     let mut client_builder = reqwest::Client::builder()
         .timeout(Duration::from_millis(req.settings.timeout_ms))
-        .danger_accept_invalid_certs(!req.settings.verify_ssl);
+        .danger_accept_invalid_certs(!req.settings.verify_ssl)
+        .referer(!req.settings.remove_referer_on_redirect);
+
+    match req.settings.http_version.to_lowercase().as_str() {
+        "http1" | "http/1.x" | "1.1" => {
+            client_builder = client_builder.http1_only();
+        }
+        "http2" | "http/2" | "2" if url.scheme() == "http" => {
+            client_builder = client_builder.http2_prior_knowledge();
+        }
+        _ => {}
+    }
 
     if req.settings.follow_redirects {
         client_builder = client_builder
@@ -272,9 +344,28 @@ pub async fn execute_http_request_with_cookies(
         ),
     };
 
+    let status_text = status.canonical_reason().unwrap_or("").to_string();
+    let test_ctx = ScriptResponseContext {
+        status: status.as_u16(),
+        status_text: &status_text,
+        response_time_ms: total_ms,
+        size_bytes,
+        body: &body,
+        headers: &resp_headers,
+    };
+    let post_result = run_script_full(
+        &req.test_script,
+        ScriptPhase::Test,
+        ctx,
+        Some(&req_info),
+        Some(&test_ctx),
+    );
+    let mut console_logs = pre_result.console_logs;
+    console_logs.extend(post_result.console_logs);
+
     Ok(HttpResponse {
         status: status.as_u16(),
-        status_text: status.canonical_reason().unwrap_or("").to_string(),
+        status_text,
         headers: resp_headers,
         cookies: resp_cookies,
         body,
@@ -288,9 +379,9 @@ pub async fn execute_http_request_with_cookies(
             download_ms,
             total_ms,
         },
-        tests: Vec::new(),
-        console_logs: Vec::new(),
-        visualizer_html: None,
+        tests: post_result.tests,
+        console_logs,
+        visualizer_html: post_result.visualizer_html,
         resolved_url,
         resolved_method,
         content_type,

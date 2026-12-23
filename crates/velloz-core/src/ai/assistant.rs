@@ -117,23 +117,23 @@ pub fn run_smart_local(
         AiAction::WriteTests => {
             let status = response.map(|r| r.status).unwrap_or(200);
             let mut lines = vec![
-                format!("pm.test('Status code is {status}', () => {{"),
-                format!("  pm.expect(pm.response.code).to.eql({status});"),
+                format!("vz.test('Status code is {status}', () => {{"),
+                format!("  vz.expect(vz.response.code).to.eql({status});"),
                 "});".to_string(),
                 "".to_string(),
-                "pm.test('Response time is under 2000ms', () => {".to_string(),
-                "  pm.expect(pm.response.responseTime).to.be.below(2000);".to_string(),
+                "vz.test('Response time is under 2000ms', () => {".to_string(),
+                "  vz.expect(vz.response.responseTime).to.be.below(2000);".to_string(),
                 "});".to_string(),
             ];
             if let Some(resp) = response {
                 if let Ok(json_val) = serde_json::from_str::<serde_json::Value>(&resp.body) {
                     lines.push(String::new());
-                    lines.push("pm.test('Response is valid JSON', () => {".to_string());
-                    lines.push("  const data = pm.response.json();".to_string());
-                    lines.push("  pm.expect(data).to.be.an('object');".to_string());
+                    lines.push("vz.test('Response is valid JSON', () => {".to_string());
+                    lines.push("  const data = vz.response.json();".to_string());
+                    lines.push("  vz.expect(data).to.be.an('object');".to_string());
                     if let Some(obj) = json_val.as_object() {
                         for key in obj.keys().take(3) {
-                            lines.push(format!("  pm.expect(data).to.have.property('{key}');"));
+                            lines.push(format!("  vz.expect(data).to.have.property('{key}');"));
                         }
                     }
                     lines.push("});".to_string());
@@ -152,14 +152,14 @@ pub fn run_smart_local(
                 ),
                 diagnostics: vec![AiDiagnosticItem {
                     severity: "ok".into(),
-                    title: "Postman-compatible pm.test() script ready".into(),
+                    title: "Velloz vz.test() script ready".into(),
                     detail: "Apply the patch below to save this test script directly onto the request.".into(),
                 }],
                 generated_code: Some(script.clone()),
                 code_language: Some("javascript".into()),
                 patches: vec![AiRequestPatch {
                     label: "Apply Test Script".into(),
-                    description: "Sets the generated pm.test assertions as the request Test Script.".into(),
+                    description: "Sets the generated vz.test assertions as the request Post-response script.".into(),
                     set_header: None,
                     set_test_script: Some(script),
                     set_pre_request_script: None,
@@ -268,20 +268,20 @@ pub fn run_smart_local(
 <script>
   document.getElementById('out').textContent = JSON.stringify(window.__VELLOZ_DATA__, null, 2);
 </script>`;
-pm.visualizer.set(template, pm.response.json());"#
+vz.visualizer.set(template, vz.response.json());"#
                 .to_string();
 
             AiAssistantResult {
                 action,
                 source: "smart-local".into(),
                 title: "Response Visualizer Template".into(),
-                summary: "Generated a sandbox-safe HTML visualizer script for pm.visualizer.set().".into(),
+                summary: "Generated a sandbox-safe HTML visualizer script for vz.visualizer.set().".into(),
                 diagnostics: vec![],
                 generated_code: Some(script.clone()),
                 code_language: Some("javascript".into()),
                 patches: vec![AiRequestPatch {
                     label: "Apply Visualizer Script".into(),
-                    description: "Sets pm.visualizer.set(...) in the Test Script tab.".into(),
+                    description: "Sets vz.visualizer.set(...) in the Scripts (Post-response) tab.".into(),
                     set_header: None,
                     set_test_script: Some(script),
                     set_pre_request_script: None,
@@ -547,7 +547,7 @@ mod tests {
     fn generates_offline_tests_and_explores_endpoints() {
         let req = RequestItem::new("Get Profile", HttpMethod::Get, "https://api.velloz.dev/users");
         let tests = run_smart_local(AiAction::WriteTests, &req, None);
-        assert!(tests.generated_code.unwrap().contains("pm.test"));
+        assert!(tests.generated_code.unwrap().contains("vz.test"));
 
         let explored = run_smart_local(AiAction::Explore, &req, None);
         assert_eq!(explored.suggested_endpoints.len(), 4);
