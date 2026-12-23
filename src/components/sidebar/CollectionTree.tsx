@@ -27,6 +27,7 @@ import {
 import { methodBadgeStyle } from "../../lib/theme";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type { Collection, Folder, RequestItem } from "../../types/velloz";
+import { CreateItemModal, type CreateItemKind } from "../modals/CreateItemModal";
 import { PingoMascot } from "../shared/PingoMascot";
 
 type DragPayload =
@@ -71,12 +72,10 @@ export function CollectionTree() {
     toggleExpandedFolder,
     collapseAllTree,
     openOrFocusRequestTab,
-    createCollection,
     renameCollection,
     reorderCollection,
     duplicateCollection,
     deleteCollection,
-    createFolder,
     renameFolder,
     duplicateFolder,
     deleteFolder,
@@ -120,15 +119,18 @@ export function CollectionTree() {
   };
 
   const [filter, setFilter] = useState("");
-  const [creatingCol, setCreatingCol] = useState(false);
-  const [newColName, setNewColName] = useState("");
-  const [creatingFolderTarget, setCreatingFolderTarget] = useState<{
-    colId: string;
-    parentFolderId: string | null;
-  } | null>(null);
-  const [newFolderName, setNewFolderName] = useState("");
+  const [createModal, setCreateModal] = useState<{
+    open: boolean;
+    kind: CreateItemKind;
+    colId?: string;
+    folderId?: string;
+  }>({ open: false, kind: "collection" });
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+
+  const openCreateModal = (kind: CreateItemKind, colId?: string, folderId?: string) => {
+    setCreateModal({ open: true, kind, colId, folderId });
+  };
 
   // Pure PointerEvent Drag-and-Drop (100% reliable in macOS Tauri WKWebView + browsers)
   const [activeDrag, setActiveDrag] = useState<{
@@ -232,15 +234,31 @@ export function CollectionTree() {
       return null;
     };
 
+    const cancelDrag = () => {
+      pendingDragRef.current = null;
+      dropIndicatorRef.current = null;
+      document.body.style.userSelect = "";
+      setActiveDrag(null);
+      setDropIndicator(null);
+    };
+
     const onPointerMove = (e: PointerEvent) => {
       const pending = pendingDragRef.current;
       if (!pending) return;
+
+      // Safety: if mouse button was released outside WKWebView, clean up immediately
+      if (e.buttons === 0) {
+        cancelDrag();
+        return;
+      }
 
       if (!pending.started) {
         const dx = e.clientX - pending.startX;
         const dy = e.clientY - pending.startY;
         if (Math.hypot(dx, dy) < 5) return;
         pending.started = true;
+        document.body.style.userSelect = "none";
+        window.getSelection()?.removeAllRanges();
         setMenu(null);
       }
 
@@ -295,25 +313,34 @@ export function CollectionTree() {
         }
       }
 
-      pendingDragRef.current = null;
-      dropIndicatorRef.current = null;
-      setActiveDrag(null);
-      setDropIndicator(null);
+      cancelDrag();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && pendingDragRef.current) {
+        cancelDrag();
+      }
     };
 
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("pointercancel", cancelDrag);
+    window.addEventListener("blur", cancelDrag);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
+      document.body.style.userSelect = "";
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("pointercancel", cancelDrag);
+      window.removeEventListener("blur", cancelDrag);
+      window.removeEventListener("keydown", onKeyDown);
     };
   }, [reorderCollection, reorderFolder, reorderRequest, moveRequestToFolder]);
 
   const beginPointerDrag = (e: ReactPointerEvent, payload: DragPayload) => {
     if (e.button !== 0 || renameTarget) return;
     if ((e.target as HTMLElement).closest("input, [data-no-drag]")) return;
+    e.preventDefault();
     pendingDragRef.current = {
       payload,
       startX: e.clientX,
@@ -373,53 +400,6 @@ export function CollectionTree() {
     const x = Math.min(e.clientX, window.innerWidth - 200);
     const y = Math.min(e.clientY, window.innerHeight - 250);
     setMenu({ ...state, x: Math.max(8, x), y: Math.max(8, y) });
-  };
-
-  const submitNewFolder = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (creatingFolderTarget && newFolderName.trim()) {
-      createFolder(
-        creatingFolderTarget.colId,
-        newFolderName,
-        creatingFolderTarget.parentFolderId,
-      );
-      setNewFolderName("");
-      setCreatingFolderTarget(null);
-    }
-  };
-
-  const renderNewFolderForm = (colId: string, parentFolderId: string | null) => {
-    if (
-      !creatingFolderTarget ||
-      creatingFolderTarget.colId !== colId ||
-      creatingFolderTarget.parentFolderId !== parentFolderId
-    ) {
-      return null;
-    }
-    return (
-      <form onSubmit={submitNewFolder} className="my-1 flex items-center gap-1.5 pl-4">
-        <input
-          autoFocus
-          aria-label="New folder name"
-          value={newFolderName}
-          onChange={(e) => setNewFolderName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setCreatingFolderTarget(null);
-              setNewFolderName("");
-            }
-          }}
-          placeholder="Folder name..."
-          className="h-7 min-w-0 flex-1 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-2.5 text-xs text-[var(--vz-text-primary)] outline-none focus:border-[var(--vz-primary-brand)]"
-        />
-        <button
-          type="submit"
-          className="vz-btn-primary h-7 rounded-full px-2.5 text-[11px] font-semibold"
-        >
-          Add
-        </button>
-      </form>
-    );
   };
 
   const renderRequestRow = (
@@ -632,7 +612,7 @@ export function CollectionTree() {
       dropIndicator.position === "inside";
 
     return (
-      <div key={folder.id} className="flex flex-col gap-0.5 pl-2">
+      <div key={folder.id} className="flex flex-col gap-0.5">
         <div
           data-tree-kind="folder"
           data-tree-col={colId}
@@ -793,10 +773,8 @@ export function CollectionTree() {
           )}
         </div>
 
-        {renderNewFolderForm(colId, folder.id)}
-
         {isOpen && (
-          <div className="flex flex-col gap-0.5 pl-2">
+          <div className="ml-3.5 flex flex-col gap-0.5 border-l border-[var(--vz-border-card)] pl-2.5">
             {folder.folders.map((sub, i) =>
               renderFolder(sub, colId, i, folder.folders.length, true),
             )}
@@ -941,8 +919,7 @@ export function CollectionTree() {
               title="New folder"
               onClick={(e) => {
                 e.stopPropagation();
-                setCreatingFolderTarget({ colId: col.id, parentFolderId: null });
-                setNewFolderName("");
+                openCreateModal("folder", col.id, "");
               }}
               className="inline-flex rounded-lg p-1 text-[var(--vz-text-muted)] hover:bg-[var(--vz-primary-soft)] hover:text-[var(--vz-primary)]"
             >
@@ -986,18 +963,20 @@ export function CollectionTree() {
     <aside
       aria-label="Collections Explorer"
       style={{ width: `${sidebarWidth}px` }}
-      className="vz-card-subtle flex min-h-0 shrink-0 flex-col justify-between gap-4 overflow-hidden rounded-[20px] p-4"
+      className="vz-card-subtle flex min-h-0 shrink-0 flex-col justify-between gap-2.5 overflow-hidden rounded-[20px] p-2.5"
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-2">
         {/* Header + Actions */}
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[15px] font-bold text-[var(--vz-text-primary)]">Collections</h2>
           <div className="flex items-center gap-1">
             <button
               type="button"
-              aria-label="New collection"
-              title="New Collection"
-              onClick={() => setCreatingCol((v) => !v)}
+              aria-label="Create new item"
+              title="New Collection, Folder, or Request"
+              onClick={() => {
+                openCreateModal(collections.length === 0 ? "collection" : "request");
+              }}
               className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--vz-primary-soft)] text-[var(--vz-primary)] transition-colors hover:bg-[var(--vz-primary)] hover:text-[var(--vz-on-primary)]"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -1014,34 +993,6 @@ export function CollectionTree() {
           </div>
         </div>
 
-        {creatingCol && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (newColName.trim()) {
-                createCollection(newColName);
-                setNewColName("");
-                setCreatingCol(false);
-              }
-            }}
-            className="flex items-center gap-1.5"
-          >
-            <input
-              autoFocus
-              value={newColName}
-              onChange={(e) => setNewColName(e.target.value)}
-              placeholder="Collection name..."
-              className="h-8 min-w-0 flex-1 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3 text-xs text-[var(--vz-text-primary)] outline-none focus:border-[var(--vz-primary-brand)]"
-            />
-            <button
-              type="submit"
-              className="vz-btn-primary h-8 rounded-full px-3 text-xs font-semibold"
-            >
-              Add
-            </button>
-          </form>
-        )}
-
         {/* Filter Tree Input */}
         <div className="flex h-9 items-center gap-2 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3">
           <Filter className="h-3.5 w-3.5 shrink-0 text-[var(--vz-text-muted)]" strokeWidth={1.75} />
@@ -1056,7 +1007,7 @@ export function CollectionTree() {
         </div>
 
         {/* Collection Tree */}
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
+        <div className="flex min-h-0 flex-1 select-none flex-col gap-2 overflow-y-auto overflow-x-hidden pr-2">
           {collections.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] p-5 text-center">
               <p className="text-xs font-semibold text-[var(--vz-text-secondary)]">
@@ -1064,7 +1015,7 @@ export function CollectionTree() {
               </p>
               <button
                 type="button"
-                onClick={() => setCreatingCol(true)}
+                onClick={() => openCreateModal("collection")}
                 className="vz-btn-primary inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -1078,19 +1029,14 @@ export function CollectionTree() {
               return (
                 <div key={col.id} className="flex flex-col gap-1">
                   {renderCollectionHeader(col, isOpen)}
-                  {renderNewFolderForm(col.id, null)}
 
                   {isOpen && (
-                    <div className="flex flex-col gap-1">
+                    <div className="ml-3 flex flex-col gap-0.5 border-l border-[var(--vz-border-card)] pl-2">
                       {col.folders.map((f, i) =>
                         renderFolder(f, col.id, i, col.folders.length, false),
                       )}
-                      {rootReqs.length > 0 && (
-                        <div className="flex flex-col gap-0.5 pl-4">
-                          {rootReqs.map((r, i) =>
-                            renderRequestRow(r, col.id, null, i, col.requests.length),
-                          )}
-                        </div>
+                      {rootReqs.map((r, i) =>
+                        renderRequestRow(r, col.id, null, i, col.requests.length),
                       )}
                       {activeDrag &&
                         activeDrag.payload.colId === col.id &&
@@ -1099,7 +1045,7 @@ export function CollectionTree() {
                             data-tree-kind="collection-root"
                             data-tree-col={col.id}
                             data-tree-id={col.id}
-                            className={`ml-3 mt-1 flex items-center justify-center gap-1.5 rounded-xl border border-dashed px-2.5 py-2 text-[11px] font-semibold transition-colors ${
+                            className={`mt-1 flex select-none items-center justify-center gap-1.5 rounded-xl border border-dashed px-2.5 py-2 text-[11px] font-semibold transition-colors ${
                               dropIndicator?.targetKind === "collection-root" &&
                               dropIndicator.targetId === col.id
                                 ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
@@ -1120,7 +1066,7 @@ export function CollectionTree() {
       </div>
 
       {/* Pingo Local Engine Card */}
-      <div className="flex items-center gap-3 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-3">
+      <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-2">
         <PingoMascot
           variant="happy"
           size={40}
@@ -1183,9 +1129,9 @@ export function CollectionTree() {
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  setCreatingFolderTarget({ colId: menu.colId, parentFolderId: null });
-                  setNewFolderName("");
+                  const targetColId = menu.colId;
                   setMenu(null);
+                  openCreateModal("folder", targetColId, "");
                 }}
                 className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
               >
@@ -1263,9 +1209,10 @@ export function CollectionTree() {
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  setCreatingFolderTarget({ colId: menu.colId, parentFolderId: menu.itemId });
-                  setNewFolderName("");
+                  const targetColId = menu.colId;
+                  const targetFolderId = menu.itemId;
                   setMenu(null);
+                  openCreateModal("folder", targetColId, targetFolderId);
                 }}
                 className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
               >
@@ -1436,6 +1383,14 @@ export function CollectionTree() {
           )}
         </div>
       )}
+
+      <CreateItemModal
+        open={createModal.open}
+        initialKind={createModal.kind}
+        initialCollectionId={createModal.colId}
+        initialFolderId={createModal.folderId}
+        onClose={() => setCreateModal((prev) => ({ ...prev, open: false }))}
+      />
     </aside>
   );
 }

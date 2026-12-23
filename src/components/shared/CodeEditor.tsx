@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
   autocompletion,
+  type Completion,
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
@@ -150,6 +151,215 @@ function createVarCompletion(getVars: () => VarSuggestion[]) {
   };
 }
 
+const VZ_TOP_COMPLETIONS: Completion[] = [
+  {
+    label: "vz.response.json()",
+    apply: "vz.response.json()",
+    detail: "response",
+    info: "Parse the response body as JSON",
+    type: "method",
+  },
+  {
+    label: "vz.response.text()",
+    apply: "vz.response.text()",
+    detail: "response",
+    info: "Get the raw response body string",
+    type: "method",
+  },
+  {
+    label: "vz.response.code",
+    apply: "vz.response.code",
+    detail: "number",
+    info: "HTTP status code (e.g. 200)",
+    type: "property",
+  },
+  {
+    label: "vz.response.responseTime",
+    apply: "vz.response.responseTime",
+    detail: "number",
+    info: "Total response time in milliseconds",
+    type: "property",
+  },
+  {
+    label: "vz.environment.set()",
+    apply: "vz.environment.set('key', 'value');",
+    detail: "env",
+    info: "Set a variable in the active environment",
+    type: "method",
+  },
+  {
+    label: "vz.environment.get()",
+    apply: "vz.environment.get('key')",
+    detail: "env",
+    info: "Get a variable from the active environment",
+    type: "method",
+  },
+  {
+    label: "vz.environment.unset()",
+    apply: "vz.environment.unset('key');",
+    detail: "env",
+    info: "Remove a variable from the active environment",
+    type: "method",
+  },
+  {
+    label: "vz.globals.set()",
+    apply: "vz.globals.set('key', 'value');",
+    detail: "globals",
+    info: "Set a global variable",
+    type: "method",
+  },
+  {
+    label: "vz.globals.get()",
+    apply: "vz.globals.get('key')",
+    detail: "globals",
+    info: "Get a global variable",
+    type: "method",
+  },
+  {
+    label: "vz.variables.get()",
+    apply: "vz.variables.get('key')",
+    detail: "scoped",
+    info: "Resolve a variable across all active scopes",
+    type: "method",
+  },
+  {
+    label: "vz.collectionVariables.set()",
+    apply: "vz.collectionVariables.set('key', 'value');",
+    detail: "collection",
+    info: "Set a collection variable",
+    type: "method",
+  },
+  {
+    label: "vz.test(...) — Status is 200",
+    apply: "vz.test('Status code is 200', () => {\n  vz.expect(vz.response.code).to.eql(200);\n});",
+    detail: "snippet",
+    info: "Assert HTTP status code equals 200",
+    type: "function",
+  },
+  {
+    label: "vz.test(...) — Response < 2s",
+    apply:
+      "vz.test('Response time is under 2000ms', () => {\n  vz.expect(vz.response.responseTime).to.be.below(2000);\n});",
+    detail: "snippet",
+    info: "Assert response latency is below 2000ms",
+    type: "function",
+  },
+  {
+    label: "vz.expect()",
+    apply: "vz.expect(actual).to.eql(expected);",
+    detail: "assertion",
+    info: "Chai-style expectation assertion",
+    type: "function",
+  },
+  {
+    label: "vz.visualizer.set()",
+    apply: "vz.visualizer.set('<div>{{data}}</div>', { data: vz.response.json() });",
+    detail: "visualizer",
+    info: "Render custom HTML in the Visualizer tab",
+    type: "method",
+  },
+  {
+    label: "vz.request",
+    apply: "vz.request",
+    detail: "object",
+    info: "Inspect current request url, method, headers, and body",
+    type: "property",
+  },
+  {
+    label: "vz.info",
+    apply: "vz.info",
+    detail: "object",
+    info: "Current request metadata (requestName, eventName, iteration)",
+    type: "property",
+  },
+  {
+    label: "vz — Extract Token snippet",
+    apply:
+      "const body = vz.response.json();\nvz.environment.set('token', body.data?.token ?? body.token ?? '');",
+    detail: "snippet",
+    info: "Extract token from JSON response into active environment",
+    type: "function",
+  },
+];
+
+const VZ_SCOPE_METHODS: Completion[] = [
+  { label: "get", apply: "get('key')", detail: "method", info: "Read variable value", type: "method" },
+  { label: "set", apply: "set('key', value);", detail: "method", info: "Write variable value", type: "method" },
+  { label: "unset", apply: "unset('key');", detail: "method", info: "Delete variable", type: "method" },
+  { label: "has", apply: "has('key')", detail: "method", info: "Check if variable exists", type: "method" },
+  { label: "toObject", apply: "toObject()", detail: "method", info: "Return all scope vars as object", type: "method" },
+];
+
+const VZ_RESPONSE_PROPS: Completion[] = [
+  { label: "json", apply: "json()", detail: "method", info: "Parse response body as JSON", type: "method" },
+  { label: "text", apply: "text()", detail: "method", info: "Raw response body text", type: "method" },
+  { label: "code", apply: "code", detail: "number", info: "HTTP status code", type: "property" },
+  { label: "status", apply: "status", detail: "string", info: "HTTP status text", type: "property" },
+  { label: "responseTime", apply: "responseTime", detail: "number", info: "Latency in ms", type: "property" },
+  { label: "headers", apply: "headers", detail: "object", info: "Response headers map", type: "property" },
+  { label: "to.have.status", apply: "to.have.status(200);", detail: "assertion", info: "Assert status code", type: "method" },
+];
+
+const CONSOLE_METHODS: Completion[] = [
+  { label: "log", apply: "log(vz.response.json());", detail: "method", info: "Log to Velloz Console", type: "method" },
+  { label: "info", apply: "info('');", detail: "method", info: "Log info message", type: "method" },
+  { label: "warn", apply: "warn('');", detail: "method", info: "Log warning message", type: "method" },
+  { label: "error", apply: "error('');", detail: "method", info: "Log error message", type: "method" },
+];
+
+function createVzScriptCompletion(getLanguage: () => CodeEditorLanguage) {
+  return (context: CompletionContext): CompletionResult | null => {
+    if (getLanguage() !== "javascript") return null;
+
+    // 1. Sub-namespace: vz.response.<...>
+    const respMatch = context.matchBefore(/\b(?:vz|pm)\.response\.[\w.]*/);
+    if (respMatch) {
+      const dotIdx = respMatch.text.lastIndexOf(".");
+      return {
+        from: respMatch.from + dotIdx + 1,
+        options: VZ_RESPONSE_PROPS,
+        validFor: /^[\w.]*$/,
+      };
+    }
+
+    // 2. Sub-namespace: vz.environment.<...> / vz.globals.<...> / vz.variables.<...> / vz.collectionVariables.<...>
+    const scopeMatch = context.matchBefore(
+      /\b(?:vz|pm)\.(?:environment|globals|variables|collectionVariables)\.\w*/,
+    );
+    if (scopeMatch) {
+      const dotIdx = scopeMatch.text.lastIndexOf(".");
+      return {
+        from: scopeMatch.from + dotIdx + 1,
+        options: VZ_SCOPE_METHODS,
+        validFor: /^\w*$/,
+      };
+    }
+
+    // 3. console.<...>
+    const consoleMatch = context.matchBefore(/\bconsole\.\w*/);
+    if (consoleMatch) {
+      const dotIdx = consoleMatch.text.lastIndexOf(".");
+      return {
+        from: consoleMatch.from + dotIdx + 1,
+        options: CONSOLE_METHODS,
+        validFor: /^\w*$/,
+      };
+    }
+
+    // 4. Top-level: vz.<...> or typing vz
+    const vzMatch = context.matchBefore(/\b(?:vz|pm)(?:\.[\w.]*)?/);
+    if (vzMatch && (vzMatch.text.includes(".") || vzMatch.text.length >= 2)) {
+      return {
+        from: vzMatch.from,
+        options: VZ_TOP_COMPLETIONS,
+        validFor: /^(?:vz|pm)(?:\.[\w.]*)?$/,
+      };
+    }
+
+    return null;
+  };
+}
+
 function languageExtension(language: CodeEditorLanguage): Extension {
   if (language === "json") return json();
   if (language === "javascript") return javascript();
@@ -173,9 +383,11 @@ export function CodeEditor({
   const readOnlyCompartment = useRef(new Compartment());
   const collectActiveVariables = useWorkbenchStore((s) => s.collectActiveVariables);
   const getVarsRef = useRef(collectActiveVariables);
+  const langRef = useRef<CodeEditorLanguage>(language);
 
   onChangeRef.current = onChange;
   getVarsRef.current = collectActiveVariables;
+  langRef.current = language;
 
   useEffect(() => {
     const parent = hostRef.current;
@@ -263,7 +475,10 @@ export function CodeEditor({
         createVarHighlightPlugin(() => getVarsRef.current()),
         createVarHoverTooltip(() => getVarsRef.current()),
         autocompletion({
-          override: [createVarCompletion(() => getVarsRef.current())],
+          override: [
+            createVarCompletion(() => getVarsRef.current()),
+            createVzScriptCompletion(() => langRef.current),
+          ],
           activateOnTyping: true,
           closeOnBlur: true,
           icons: false,

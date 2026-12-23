@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlignLeft, Code2, FileText, Save, Send, Wand2 } from "lucide-react";
+import { AlignLeft, ChevronDown, Code2, FileText, Save, Send, Wand2 } from "lucide-react";
 import { beautifyJson, minifyJson } from "../../lib/jsonFormat";
 import { isTauriRuntime, sendHttpRequest } from "../../lib/tauri";
 import { methodBadgeStyle } from "../../lib/theme";
@@ -62,6 +62,10 @@ const VZ_POST_SNIPPETS = [
     label: "Extract Token",
     code: "const body = vz.response.json();\nvz.environment.set('auth_token', body.token ?? '');",
   },
+  {
+    label: "Log Response",
+    code: "console.log(vz.response.json());",
+  },
 ];
 
 const METHODS: HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
@@ -89,6 +93,7 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
     updateTabRequest,
     saveTabToCollection,
     setTabResponse,
+    applyScriptVariableUpdates,
     getActiveEnvMap,
     addHistoryEntry,
     setCodeGenModalOpen,
@@ -262,6 +267,18 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
       }
 
       setTabResponse(tab.id, res);
+      applyScriptVariableUpdates(res.envUpdates, res.globalUpdates);
+      if (res.consoleLogs && res.consoleLogs.length > 0) {
+        for (const entry of res.consoleLogs) {
+          if (entry.startsWith("[error] ") || entry.startsWith("[script error]")) {
+            addConsoleLog("error", entry.replace(/^\[error\]\s*/, ""));
+          } else if (entry.startsWith("[warn] ")) {
+            addConsoleLog("warn", entry.replace(/^\[warn\]\s*/, ""));
+          } else {
+            addConsoleLog("info", entry);
+          }
+        }
+      }
       addHistoryEntry({
         id: `hist-${Date.now()}`,
         workspaceId: activeWorkspaceId,
@@ -312,20 +329,28 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
       {/* URL Bar Card */}
-      <div className="vz-card flex items-center gap-3 rounded-2xl p-2">
-        <select
-          aria-label="HTTP method"
-          value={req.method}
-          onChange={(e) => updateTabMethod(tab.id, e.target.value as HttpMethod)}
-          style={methodBadgeStyle(req.method)}
-          className="h-9 shrink-0 cursor-pointer rounded-full border-0 px-3.5 font-mono text-xs font-semibold outline-none"
-        >
-          {METHODS.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
+      <div className="vz-card flex items-center gap-2 rounded-full p-1.5">
+        <div className="relative shrink-0">
+          <select
+            aria-label="HTTP method"
+            value={req.method}
+            onChange={(e) => updateTabMethod(tab.id, e.target.value as HttpMethod)}
+            style={methodBadgeStyle(req.method)}
+            className="h-9 cursor-pointer appearance-none rounded-full border-0 pl-4 pr-8 font-mono text-xs font-semibold outline-none transition-opacity hover:opacity-90"
+          >
+            {METHODS.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 opacity-80"
+            style={{ color: methodBadgeStyle(req.method).color }}
+            strokeWidth={2}
+          />
+        </div>
 
         <div className="flex min-w-0 flex-1 items-center px-1">
           <VarInput
@@ -379,15 +404,15 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
           ref={topPaneRef}
           aria-label="REST Request Builder"
           style={isRight ? undefined : { height: `${reqPaneHeight}px` }}
-          className={`vz-card flex min-h-0 flex-col gap-3 overflow-hidden rounded-[20px] p-4 ${
+          className={`vz-card flex min-h-0 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5 ${
             isRight ? "min-w-0 flex-1" : "max-h-[65%] shrink-0"
           }`}
         >
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--vz-border-card)] pb-2.5">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--vz-border-card)] pb-2">
             <div
               role="tablist"
               aria-label="Request configuration sections"
-              className="flex items-center gap-1 overflow-x-auto"
+              className="vz-no-scrollbar flex items-center gap-1 overflow-x-auto"
             >
               {(
                 [
@@ -598,20 +623,27 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
                       );
                     })}
                     {bodyMode === "raw" && (
-                      <select
-                        aria-label="Raw body language"
-                        value={rawLang}
-                        onChange={(e) =>
-                          setBodyConfig({ mode: "raw", language: e.target.value, content: rawBody })
-                        }
-                        className="rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--vz-text-primary)] outline-none"
-                      >
-                        <option value="json">JSON</option>
-                        <option value="text">Text</option>
-                        <option value="xml">XML</option>
-                        <option value="html">HTML</option>
-                        <option value="javascript">JavaScript</option>
-                      </select>
+                      <div className="relative shrink-0">
+                        <select
+                          aria-label="Raw body language"
+                          value={rawLang}
+                          onChange={(e) =>
+                            setBodyConfig({ mode: "raw", language: e.target.value, content: rawBody })
+                          }
+                          className="cursor-pointer appearance-none rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] pl-3 pr-7 py-1 font-mono text-[11px] font-semibold text-[var(--vz-text-primary)] outline-none"
+                        >
+                          <option value="json">JSON</option>
+                          <option value="text">Text</option>
+                          <option value="xml">XML</option>
+                          <option value="html">HTML</option>
+                          <option value="javascript">JavaScript</option>
+                        </select>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--vz-text-muted)]"
+                          strokeWidth={2}
+                        />
+                      </div>
                     )}
                   </div>
 

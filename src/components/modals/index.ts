@@ -1,6 +1,7 @@
 export { CodeGenModal } from "./CodeGenModal";
 export { CommandPaletteModal } from "./CommandPaletteModal";
 export { ConfirmDialog } from "./ConfirmDialog";
+export { CreateItemModal } from "./CreateItemModal";
 export { CookiesModal } from "./CookiesModal";
 export { EnvSwitcherModal } from "./EnvSwitcherModal";
 export { ImportModal } from "./ImportModal";

@@ -44,7 +44,7 @@ export function SSEWorkbench({ tab }: SSEWorkbenchProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden text-xs">
-      <div className="vz-card flex items-center gap-3 rounded-2xl p-2">
+      <div className="vz-card flex items-center gap-2 rounded-full p-1.5">
         <span
           className="inline-flex h-9 shrink-0 items-center rounded-full px-4 font-mono text-xs font-semibold"
           style={{ backgroundColor: "var(--vz-sse-bg)", color: "var(--vz-sse-text)" }}
@@ -95,7 +95,7 @@ export function SSEWorkbench({ tab }: SSEWorkbenchProps) {
         )}
       </div>
 
-      <section className="vz-card flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-[20px] p-5">
+      <section className="vz-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5">
         <div className="flex items-center justify-between border-b border-[var(--vz-border-card)] pb-3">
           <h3 className="text-[15px] font-bold text-[var(--vz-text-primary)]">
             Server-Sent Events Stream

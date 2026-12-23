@@ -27,7 +27,7 @@ export function ResponsePane({ response }: ResponsePaneProps) {
     return (
       <section
         aria-label="Response Inspector"
-        className="vz-card flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-[20px] p-6 text-center"
+        className="vz-card flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-[20px] p-4 text-center"
       >
         <PingoMascot
           variant="inspect"
@@ -57,9 +57,9 @@ export function ResponsePane({ response }: ResponsePaneProps) {
     return (
       <section
         aria-label="Response Inspector"
-        className="vz-card flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden rounded-[20px] p-4"
+        className="vz-card flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--vz-border-card)] pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--vz-border-card)] pb-2">
           <div className="flex items-center gap-2.5">
             <span
               className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs font-semibold"
@@ -85,7 +85,7 @@ export function ResponsePane({ response }: ResponsePaneProps) {
           />
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col justify-center gap-3 overflow-y-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-5">
+        <div className="flex min-h-0 flex-1 flex-col justify-center gap-2.5 overflow-y-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3">
           <div
             role="alert"
             className="rounded-xl border px-4 py-3 font-mono text-xs leading-relaxed break-all"
@@ -172,10 +172,10 @@ export function ResponsePane({ response }: ResponsePaneProps) {
   return (
     <section
       aria-label="Response Inspector"
-      className="vz-card flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden rounded-[20px] p-4"
+      className="vz-card flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5"
     >
       {/* Status Telemetry Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--vz-border-card)] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--vz-border-card)] pb-2">
         <div className="flex flex-wrap items-center gap-2.5">
           <span
             className="rounded-full px-3 py-1 font-mono text-xs font-semibold"
@@ -220,7 +220,7 @@ export function ResponsePane({ response }: ResponsePaneProps) {
       </div>
 
       {/* Response View Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto">
+      <div className="vz-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
         {(
           [
             ["pretty", "Pretty"],
@@ -247,7 +247,7 @@ export function ResponsePane({ response }: ResponsePaneProps) {
       </div>
 
       {/* Response Body Content */}
-      <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4 font-mono text-[13px] leading-relaxed text-[var(--vz-text-primary)]">
+      <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2.5 font-mono text-[13px] leading-relaxed text-[var(--vz-text-primary)]">
         {tab === "pretty" && (
           <ColoredResponseBody content={prettyBody} contentType={response.contentType} />
         )}

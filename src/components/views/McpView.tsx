@@ -156,9 +156,9 @@ export function McpView() {
       <aside
         aria-label="MCP Tools Sidebar"
         style={{ width: `${sidebarWidth}px` }}
-        className="vz-card-subtle flex shrink-0 flex-col justify-between gap-4 rounded-[20px] p-4"
+        className="vz-card-subtle flex shrink-0 flex-col justify-between gap-2.5 rounded-[20px] p-2.5"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[15px] font-bold text-[var(--vz-text-primary)]">
@@ -226,7 +226,7 @@ export function McpView() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-3">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-2">
           <PingoMascot
             variant="inspect"
             size={40}
@@ -249,8 +249,8 @@ export function McpView() {
       {/* Split Workspace: Config + Client Snippet */}
       <section className="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-1 overflow-hidden xl:grid-cols-[1.25fr_1fr]">
         {/* Left: MCP Server Configuration */}
-        <article className="vz-card flex min-h-0 flex-col gap-5 overflow-y-auto rounded-[20px] p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--vz-border-card)] pb-4">
+        <article className="vz-card flex min-h-0 flex-col gap-2.5 overflow-y-auto rounded-[20px] p-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-[var(--vz-border-card)] pb-2">
             <div className="flex flex-col gap-1">
               <h1 className="text-xl font-bold text-[var(--vz-text-primary)]">
                 MCP Server Configuration
@@ -283,8 +283,8 @@ export function McpView() {
             </button>
           </div>
 
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-semibold text-[var(--vz-text-secondary)]">
                   Transport
@@ -318,7 +318,7 @@ export function McpView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-semibold text-[var(--vz-text-secondary)]">
                   Bearer Token
@@ -363,7 +363,7 @@ export function McpView() {
           </div>
 
           {/* Live mcp:call Activity Feed */}
-          <div className="flex flex-1 flex-col gap-3 border-t border-[var(--vz-border-card)] pt-4">
+          <div className="flex flex-1 flex-col gap-2 border-t border-[var(--vz-border-card)] pt-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[var(--vz-text-secondary)]">
                 Live mcp:call activity feed
@@ -413,9 +413,9 @@ export function McpView() {
         </article>
 
         {/* Right: Client Configuration */}
-        <article className="vz-card flex min-h-0 flex-col justify-between gap-4 overflow-y-auto rounded-[20px] p-5">
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3 border-b border-[var(--vz-border-card)] pb-4">
+        <article className="vz-card flex min-h-0 flex-col justify-between gap-2.5 overflow-y-auto rounded-[20px] p-2.5">
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-center gap-2.5 border-b border-[var(--vz-border-card)] pb-2">
               <PingoMascot
                 variant="mock"
                 size={48}
@@ -451,7 +451,7 @@ export function McpView() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-3 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
+            <div className="flex flex-col gap-2 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[var(--vz-text-primary)]">
                   mcp_config.json

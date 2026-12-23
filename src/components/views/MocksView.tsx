@@ -98,9 +98,9 @@ export function MocksView() {
       <aside
         aria-label="Mock Servers Sidebar"
         style={{ width: `${sidebarWidth}px` }}
-        className="vz-card-subtle flex shrink-0 flex-col justify-between gap-4 rounded-[20px] p-4"
+        className="vz-card-subtle flex shrink-0 flex-col justify-between gap-2.5 rounded-[20px] p-2.5"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="truncate text-[15px] font-bold text-[var(--vz-text-primary)]">
               Mock Servers
@@ -156,7 +156,7 @@ export function MocksView() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-3">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-2">
           <PingoMascot
             variant="mock"
             size={40}
@@ -200,8 +200,8 @@ export function MocksView() {
         </section>
       ) : (
         <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden">
-          <article className="vz-card flex flex-col gap-5 rounded-[20px] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--vz-border-card)] pb-4">
+          <article className="vz-card flex flex-col gap-2.5 rounded-[20px] p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--vz-border-card)] pb-2">
               <div className="flex min-w-0 items-center gap-3">
                 <PingoMascot
                   variant="mock"
@@ -272,7 +272,7 @@ export function MocksView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 items-center gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-1 items-center gap-2.5 md:grid-cols-4">
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-[var(--vz-text-secondary)]">
                   Target Collection
@@ -336,8 +336,8 @@ export function MocksView() {
             </div>
           </article>
 
-          <article className="vz-card flex min-h-0 flex-1 flex-col gap-4 overflow-hidden rounded-[20px] p-5">
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--vz-border-card)] pb-3">
+          <article className="vz-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--vz-border-card)] pb-2">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-[var(--vz-text-primary)]">
                   Live Mock Hit Log

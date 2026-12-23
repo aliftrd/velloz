@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
+  Copy,
   FileCode,
   Globe,
   GripVertical,
   Layers,
   Lock,
+  Pencil,
   Plus,
   Share,
   Trash2,
@@ -28,10 +30,16 @@ export function EnvironmentsView() {
     setActiveEnvironment,
     addEnvironment,
     updateEnvironment,
+    renameEnvironment,
+    duplicateEnvironment,
+    deleteEnvironment,
     updateGlobals,
     setImportModalOpen,
     addConsoleLog,
     requestConfirm,
+    showToast,
+    saveEnvTriggerCount,
+    envModalOpen,
   } = useWorkbenchStore();
 
   const [selectedId, setSelectedId] = useState<string>(
@@ -39,10 +47,12 @@ export function EnvironmentsView() {
   );
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkText, setBulkText] = useState("");
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [creatingName, setCreatingName] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [renamingEnvId, setRenamingEnvId] = useState<string | null>(null);
+  const [renameEnvDraft, setRenameEnvDraft] = useState("");
   const [exported, setExported] = useState(false);
+  const lastSaveTriggerRef = useRef(saveEnvTriggerCount);
 
   const isGlobals = selectedId === "globals";
   const selectedEnv: Environment | null = isGlobals
@@ -51,6 +61,65 @@ export function EnvironmentsView() {
 
   const variables: EnvVariable[] = isGlobals ? globals : (selectedEnv?.variables ?? []);
   const isActiveEnv = !isGlobals && selectedEnv?.id === activeEnvironmentId;
+
+  useEffect(() => {
+    if (envModalOpen) {
+      lastSaveTriggerRef.current = saveEnvTriggerCount;
+      return;
+    }
+    if (saveEnvTriggerCount === lastSaveTriggerRef.current) return;
+    lastSaveTriggerRef.current = saveEnvTriggerCount;
+
+    if (bulkMode) {
+      const parsed: EnvVariable[] = bulkText
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((line, idx) => {
+          const disabled = line.startsWith("//");
+          const clean = disabled ? line.slice(2) : line;
+          const sep = clean.indexOf(":");
+          const key = sep >= 0 ? clean.slice(0, sep).trim() : clean;
+          const val = sep >= 0 ? clean.slice(sep + 1).trim() : "";
+          return {
+            id: `var-b-${Date.now()}-${idx}`,
+            key,
+            initialValue: val,
+            currentValue: val,
+            enabled: !disabled,
+            secret: false,
+          };
+        });
+      if (isGlobals) {
+        updateGlobals(parsed);
+        showToast("Saved Globals", "success");
+      } else if (selectedEnv) {
+        updateEnvironment({ ...selectedEnv, variables: parsed });
+        showToast(`Saved environment "${selectedEnv.name}"`, "success");
+      }
+      setBulkMode(false);
+      return;
+    }
+
+    if (isGlobals) {
+      updateGlobals(globals);
+      showToast("Saved Globals", "success");
+    } else if (selectedEnv) {
+      updateEnvironment(selectedEnv);
+      showToast(`Saved environment "${selectedEnv.name}"`, "success");
+    }
+  }, [
+    saveEnvTriggerCount,
+    envModalOpen,
+    bulkMode,
+    bulkText,
+    isGlobals,
+    globals,
+    selectedEnv,
+    updateGlobals,
+    updateEnvironment,
+    showToast,
+  ]);
 
   const commitVariables = (nextVars: EnvVariable[]) => {
     if (isGlobals) {
@@ -154,6 +223,14 @@ export function EnvironmentsView() {
     setSelectedId(next.id);
     setCreatingName("");
     setShowCreate(false);
+    showToast(`Created environment "${name}"`, "success");
+  };
+
+  const commitEnvRename = () => {
+    if (renamingEnvId && renameEnvDraft.trim()) {
+      renameEnvironment(renamingEnvId, renameEnvDraft);
+    }
+    setRenamingEnvId(null);
   };
 
   return (
@@ -162,9 +239,9 @@ export function EnvironmentsView() {
       <aside
         aria-label="Environments Explorer"
         style={{ width: `${sidebarWidth}px` }}
-        className="vz-card-subtle flex shrink-0 flex-col justify-between gap-4 rounded-[20px] p-4"
+        className="vz-card-subtle flex shrink-0 flex-col justify-between gap-2.5 rounded-[20px] p-2.5"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[15px] font-bold text-[var(--vz-text-primary)]">Environments</h2>
             <div className="flex items-center gap-1">
@@ -239,32 +316,87 @@ export function EnvironmentsView() {
               {environments.map((env) => {
                 const selected = !isGlobals && selectedEnv?.id === env.id;
                 const active = env.id === activeEnvironmentId;
+                const isRenaming = renamingEnvId === env.id;
                 return (
-                  <button
+                  <div
                     key={env.id}
-                    type="button"
-                    onClick={() => setSelectedId(env.id)}
-                    className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs transition-colors ${
+                    className={`group flex items-center justify-between gap-1.5 rounded-2xl px-3 py-2 text-xs transition-colors ${
                       selected
                         ? "bg-[var(--vz-primary-soft)] font-semibold text-[var(--vz-primary)]"
                         : "font-medium text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface)] hover:text-[var(--vz-text-primary)]"
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor: active
-                            ? "var(--vz-success-fg)"
-                            : "var(--vz-border-subtle)",
+                    {isRenaming ? (
+                      <input
+                        autoFocus
+                        aria-label={`Rename environment ${env.name}`}
+                        value={renameEnvDraft}
+                        onChange={(e) => setRenameEnvDraft(e.target.value)}
+                        onBlur={commitEnvRename}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitEnvRename();
+                          if (e.key === "Escape") setRenamingEnvId(null);
                         }}
+                        className="h-6 min-w-0 flex-1 rounded-md border border-[var(--vz-primary-brand)] bg-[var(--vz-surface)] px-1.5 text-xs font-semibold text-[var(--vz-text-primary)] outline-none"
                       />
-                      <span className="truncate">{env.name}</span>
-                    </span>
-                    <span className="rounded-full bg-[var(--vz-surface)] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[var(--vz-text-muted)]">
-                      {env.variables.length}
-                    </span>
-                  </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(env.id)}
+                        onDoubleClick={() => {
+                          setRenamingEnvId(env.id);
+                          setRenameEnvDraft(env.name);
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      >
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{
+                            backgroundColor: active
+                              ? "var(--vz-success-fg)"
+                              : "var(--vz-border-subtle)",
+                          }}
+                        />
+                        <span className="truncate">{env.name}</span>
+                      </button>
+                    )}
+
+                    {!isRenaming && (
+                      <>
+                        <span className="rounded-full bg-[var(--vz-surface)] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[var(--vz-text-muted)] group-hover:hidden">
+                          {env.variables.length}
+                        </span>
+                        <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                          <button
+                            type="button"
+                            aria-label={`Rename environment ${env.name}`}
+                            title="Rename environment"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRenamingEnvId(env.id);
+                              setRenameEnvDraft(env.name);
+                            }}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface)] hover:text-[var(--vz-primary)]"
+                          >
+                            <Pencil className="h-3 w-3" strokeWidth={1.75} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Duplicate environment ${env.name}`}
+                            title="Duplicate environment"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const copy = duplicateEnvironment(env.id);
+                              if (copy) setSelectedId(copy.id);
+                            }}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface)] hover:text-[var(--vz-primary)]"
+                          >
+                            <Copy className="h-3 w-3" strokeWidth={1.75} />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -272,7 +404,7 @@ export function EnvironmentsView() {
         </div>
 
         {/* Pingo Local Vault Card */}
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-3">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-2">
           <PingoMascot
             variant="vault"
             size={40}
@@ -294,7 +426,7 @@ export function EnvironmentsView() {
 
       {/* Main Canvas: Environment Variables Editor */}
       <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden">
-        <header className="vz-card flex flex-wrap items-center justify-between gap-4 rounded-[20px] p-5">
+        <header className="vz-card flex flex-wrap items-center justify-between gap-2 rounded-[20px] p-2.5">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]">
               {isGlobals ? (
@@ -348,23 +480,44 @@ export function EnvironmentsView() {
               {bulkMode ? "Table View" : "Bulk Edit"}
             </button>
             {!isGlobals && selectedEnv && (
-              <button
-                type="button"
-                onClick={() => void handleExport()}
-                className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
-              >
-                {exported ? (
-                  <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
-                ) : (
-                  <Share className="h-3.5 w-3.5" strokeWidth={1.75} />
-                )}
-                {exported ? "Copied JSON" : "Export JSON"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleExport()}
+                  className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+                >
+                  {exported ? (
+                    <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  ) : (
+                    <Share className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  )}
+                  {exported ? "Copied JSON" : "Export JSON"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    requestConfirm({
+                      title: `Delete environment "${selectedEnv.name}"?`,
+                      message: "All variables inside this environment will be permanently deleted.",
+                      confirmLabel: "Delete",
+                      onConfirm: () => {
+                        deleteEnvironment(selectedEnv.id);
+                        setSelectedId("globals");
+                      },
+                    })
+                  }
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors"
+                  style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Delete
+                </button>
+              </>
             )}
           </div>
         </header>
 
-        <div className="vz-card flex min-h-0 flex-1 flex-col gap-4 overflow-hidden rounded-[20px] p-5">
+        <div className="vz-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5">
           {bulkMode ? (
             <div className="flex min-h-0 flex-1 flex-col gap-2">
               <div className="flex items-center justify-between text-xs">
@@ -376,7 +529,7 @@ export function EnvironmentsView() {
               <textarea
                 value={bulkText}
                 onChange={(e) => setBulkText(e.target.value)}
-                className="min-h-0 flex-1 resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+                className="min-h-0 flex-1 resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2.5 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
               />
             </div>
           ) : (
@@ -395,7 +548,7 @@ export function EnvironmentsView() {
                 </thead>
                 <tbody className="divide-y divide-[var(--vz-border-card)]">
                   {variables.map((v) => {
-                    const masked = Boolean(v.secret && !revealed[v.id]);
+                    const isSecret = Boolean(v.secret);
                     return (
                       <tr key={v.id} className="transition-colors hover:bg-[var(--vz-surface-subtle)]">
                         <td className="px-2 py-2.5 text-[var(--vz-text-muted)]">
@@ -415,7 +568,7 @@ export function EnvironmentsView() {
                             onChange={(e) => patchVar(v.id, { key: e.target.value })}
                             className="h-9 w-full rounded-xl border border-transparent px-2.5 font-mono text-xs font-semibold outline-none focus:border-[var(--vz-primary-brand)]"
                             style={
-                              v.secret
+                              isSecret
                                 ? {
                                     backgroundColor: "var(--vz-warning-bg)",
                                     color: "var(--vz-warning-fg)",
@@ -429,7 +582,7 @@ export function EnvironmentsView() {
                         </td>
                         <td className="px-3 py-2.5">
                           <input
-                            type={masked ? "password" : "text"}
+                            type={isSecret ? "password" : "text"}
                             value={v.initialValue}
                             onChange={(e) => patchVar(v.id, { initialValue: e.target.value })}
                             className="h-9 w-full rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
@@ -437,7 +590,7 @@ export function EnvironmentsView() {
                         </td>
                         <td className="px-3 py-2.5">
                           <input
-                            type={masked ? "password" : "text"}
+                            type={isSecret ? "password" : "text"}
                             value={v.currentValue}
                             onChange={(e) => patchVar(v.id, { currentValue: e.target.value })}
                             className="h-9 w-full rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
@@ -447,13 +600,11 @@ export function EnvironmentsView() {
                           <button
                             type="button"
                             aria-label={`Toggle secret for ${v.key}`}
-                            onClick={() => {
-                              if (!v.secret) patchVar(v.id, { secret: true });
-                              else setRevealed((r) => ({ ...r, [v.id]: !r[v.id] }));
-                            }}
+                            aria-pressed={isSecret}
+                            onClick={() => patchVar(v.id, { secret: !isSecret })}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-xl transition-colors"
                             style={
-                              v.secret
+                              isSecret
                                 ? {
                                     backgroundColor: "var(--vz-warning-bg)",
                                     color: "var(--vz-warning-fg)",
@@ -461,7 +612,7 @@ export function EnvironmentsView() {
                                 : { color: "var(--vz-text-muted)" }
                             }
                           >
-                            {v.secret ? (
+                            {isSecret ? (
                               <Lock className="h-4 w-4" strokeWidth={1.75} />
                             ) : (
                               <Unlock className="h-4 w-4" strokeWidth={1.75} />

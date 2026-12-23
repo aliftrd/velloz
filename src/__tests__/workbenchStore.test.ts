@@ -280,4 +280,41 @@ describe("useWorkbenchStore", () => {
     expect(restored.globals[0].key).toBe("version");
     expect(restored.tabs).toHaveLength(1);
   });
+
+  it("applies vz.environment.set and vz.globals.set updates from script execution to active environment", () => {
+    useWorkbenchStore.getState().addEnvironment({
+      id: "env-dev",
+      workspaceId: "ws-default",
+      name: "Development",
+      revision: 1,
+      variables: [
+        {
+          id: "v-tok",
+          key: "token",
+          initialValue: "old-token",
+          currentValue: "old-token",
+          enabled: true,
+          secret: false,
+        },
+      ],
+    });
+
+    useWorkbenchStore.getState().applyScriptVariableUpdates(
+      { token: "fresh-jwt-123", refresh_token: "ref-456" },
+      { trace_id: "tr-999" },
+    );
+
+    const env = useWorkbenchStore.getState().environments[0];
+    expect(env.variables.find((v) => v.key === "token")?.currentValue).toBe("fresh-jwt-123");
+    expect(env.variables.find((v) => v.key === "refresh_token")?.currentValue).toBe("ref-456");
+    expect(
+      useWorkbenchStore.getState().globals.find((v) => v.key === "trace_id")?.currentValue,
+    ).toBe("tr-999");
+
+    // Unset removes variable
+    useWorkbenchStore.getState().applyScriptVariableUpdates({ refresh_token: null });
+    expect(
+      useWorkbenchStore.getState().environments[0].variables.find((v) => v.key === "refresh_token"),
+    ).toBeUndefined();
+  });
 });

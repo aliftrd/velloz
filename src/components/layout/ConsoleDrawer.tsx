@@ -79,9 +79,9 @@ export function ConsoleDrawer() {
           ) : (
             <div className="font-mono text-xs">
               {consoleLogs.map((log) => (
-                <div key={log.id} className="flex items-center gap-2.5 py-1">
+                <div key={log.id} className="flex items-start gap-2.5 py-1">
                   <span
-                    className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
+                    className="mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
                     style={
                       log.level === "error"
                         ? { backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }
@@ -92,7 +92,9 @@ export function ConsoleDrawer() {
                   >
                     {log.level}
                   </span>
-                  <span className="text-[var(--vz-text-primary)]">{log.message}</span>
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[var(--vz-text-primary)]">
+                    {log.message}
+                  </span>
                 </div>
               ))}
             </div>

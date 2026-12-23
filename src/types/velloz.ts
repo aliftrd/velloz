@@ -197,6 +197,8 @@ export interface HttpResponse {
   resolvedMethod?: string;
   contentType?: string;
   error?: string | null;
+  envUpdates?: Record<string, string | null>;
+  globalUpdates?: Record<string, string | null>;
 }
 
 export interface HistoryEntry {

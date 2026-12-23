@@ -54,6 +54,9 @@ pub async fn execute_http_request_with_cookies(
         Some(&req_info),
         None,
     );
+    let mut env_updates = pre_result.env_updates.clone();
+    let mut global_updates = pre_result.global_updates.clone();
+
     for (k, v) in pre_result.env_updates {
         match v {
             Some(val) => {
@@ -362,6 +365,8 @@ pub async fn execute_http_request_with_cookies(
     );
     let mut console_logs = pre_result.console_logs;
     console_logs.extend(post_result.console_logs);
+    env_updates.extend(post_result.env_updates);
+    global_updates.extend(post_result.global_updates);
 
     Ok(HttpResponse {
         status: status.as_u16(),
@@ -385,6 +390,8 @@ pub async fn execute_http_request_with_cookies(
         resolved_url,
         resolved_method,
         content_type,
+        env_updates,
+        global_updates,
     })
 }
 

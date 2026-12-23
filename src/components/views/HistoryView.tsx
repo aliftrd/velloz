@@ -37,9 +37,9 @@ export function HistoryView() {
       <aside
         aria-label="Request History Explorer"
         style={{ width: `${sidebarWidth}px` }}
-        className="vz-card-subtle flex shrink-0 flex-col justify-between gap-4 rounded-[20px] p-4"
+        className="vz-card-subtle flex shrink-0 flex-col justify-between gap-2.5 rounded-[20px] p-2.5"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[15px] font-bold text-[var(--vz-text-primary)]">History</h2>
             {history.length > 0 && (
@@ -128,7 +128,7 @@ export function HistoryView() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-3">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-2">
           <PingoMascot
             variant="inspect"
             size={40}
@@ -160,20 +160,23 @@ export function HistoryView() {
           </div>
         ) : (
           <>
-            <header className="vz-card flex flex-wrap items-center justify-between gap-4 rounded-[20px] p-5">
-              <div className="flex min-w-0 flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-3">
+            <header className="vz-card flex items-center justify-between gap-2.5 rounded-[20px] p-2.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <div className="flex min-w-0 items-center gap-2">
                   <span
                     className="shrink-0 rounded-full px-3 py-1 font-mono text-xs font-semibold"
                     style={methodBadgeStyle(selected.method)}
                   >
                     {selected.method}
                   </span>
-                  <h1 className="break-all font-mono text-[13px] font-semibold text-[var(--vz-text-primary)]">
+                  <h1
+                    title={selected.url}
+                    className="min-w-0 flex-1 truncate font-mono text-[13px] font-semibold text-[var(--vz-text-primary)]"
+                  >
                     {selected.url}
                   </h1>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span
                     className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold"
                     style={{
@@ -204,8 +207,8 @@ export function HistoryView() {
               </button>
             </header>
 
-            <div className="vz-card flex min-h-0 flex-1 flex-col gap-4 overflow-hidden rounded-[20px] p-5">
-              <div className="flex items-center gap-2 overflow-x-auto border-b border-[var(--vz-border-card)] pb-3">
+            <div className="vz-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5">
+              <div className="vz-no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-[var(--vz-border-card)] pb-2">
                 {(
                   [
                     ["request", "Request Snapshot"],
@@ -231,7 +234,7 @@ export function HistoryView() {
 
               <div className="min-h-0 flex-1 overflow-auto">
                 {snapTab === "response" && (
-                  <div className="h-full overflow-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
+                  <div className="h-full overflow-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2.5">
                     {formattedResp ? (
                       <ColoredResponseBody
                         content={formattedResp}
@@ -246,7 +249,7 @@ export function HistoryView() {
                 )}
 
                 {snapTab === "request" && (
-                  <div className="h-full overflow-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
+                  <div className="h-full overflow-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2.5">
                     <ColoredResponseBody
                       content={JSON.stringify(selected.request, null, 2)}
                       contentType="application/json"
@@ -269,7 +272,7 @@ export function HistoryView() {
                 )}
 
                 {snapTab === "timing" && (
-                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                     {[
                       { label: "DNS Lookup", val: `${selected.responsePreview?.timing.dnsMs ?? 0} ms` },
                       { label: "TCP Handshake", val: `${selected.responsePreview?.timing.tcpMs ?? 0} ms` },
@@ -282,7 +285,7 @@ export function HistoryView() {
                     ].map((card) => (
                       <div
                         key={card.label}
-                        className="flex flex-col gap-1 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4"
+                        className="flex flex-col gap-1 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3"
                       >
                         <span className="text-xs font-semibold text-[var(--vz-text-muted)]">
                           {card.label}

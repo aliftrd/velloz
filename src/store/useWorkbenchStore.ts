@@ -48,6 +48,12 @@ interface ConfirmDialogConfig {
   onSecondary?: () => void;
 }
 
+export interface ToastItem {
+  id: string;
+  message: string;
+  variant?: "success" | "info" | "error";
+}
+
 interface WorkspaceDefaults {
   timeoutMs: number;
   verifySsl: boolean;
@@ -91,7 +97,9 @@ interface WorkbenchState {
   teamModalOpen: boolean;
   settingsModalOpen: boolean;
   confirmDialog: ConfirmDialogConfig | null;
+  toasts: ToastItem[];
   sendTriggerCount: number;
+  saveEnvTriggerCount: number;
 
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
@@ -134,6 +142,7 @@ interface WorkbenchState {
     colId: string,
     folderId?: string | null,
     protocol?: "http" | "graphql" | "websocket" | "sse",
+    name?: string,
   ) => RequestItem;
   addRequestToCollection: (colId: string, req: RequestItem, folderId?: string | null) => void;
   renameRequest: (colId: string, reqId: string, name: string) => void;
@@ -152,6 +161,8 @@ interface WorkbenchState {
 
   addEnvironment: (env: Environment) => void;
   updateEnvironment: (env: Environment) => void;
+  renameEnvironment: (envId: string, name: string) => void;
+  duplicateEnvironment: (envId: string) => Environment | null;
   deleteEnvironment: (envId: string) => void;
   updateGlobals: (vars: EnvVariable[]) => void;
 
@@ -188,8 +199,13 @@ interface WorkbenchState {
   setTabConnected: (tabId: string, connected: boolean) => void;
   setTabResponse: (tabId: string, response: HttpResponse | null) => void;
   triggerSendActiveTab: () => void;
+  triggerSaveEnv: () => void;
 
   setActiveEnvironment: (envId: string | null) => void;
+  applyScriptVariableUpdates: (
+    envUpdates?: Record<string, string | null>,
+    globalUpdates?: Record<string, string | null>,
+  ) => void;
   collectActiveVariables: () => VarSuggestion[];
   getActiveEnvMap: () => Record<string, string>;
 
@@ -207,6 +223,8 @@ interface WorkbenchState {
   setSettingsModalOpen: (open: boolean) => void;
   requestConfirm: (config: ConfirmDialogConfig) => void;
   closeConfirm: () => void;
+  showToast: (message: string, variant?: ToastItem["variant"]) => void;
+  dismissToast: (id: string) => void;
 }
 
 const DEFAULT_SETTINGS: WorkspaceDefaults = {
@@ -598,7 +616,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   teamModalOpen: false,
   settingsModalOpen: false,
   confirmDialog: null,
+  toasts: [],
   sendTriggerCount: 0,
+  saveEnvTriggerCount: 0,
 
   setTheme: (theme) => {
     applyTheme(theme);
@@ -1075,17 +1095,19 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     }));
   },
 
-  createRequestInCollection: (colId, folderId = null, protocol = "http") => {
+  createRequestInCollection: (colId, folderId = null, protocol = "http", name) => {
+    const trimmedName = name?.trim();
     const req: RequestItem = {
       id: uid("req"),
       name:
-        protocol === "graphql"
+        trimmedName ||
+        (protocol === "graphql"
           ? "New GraphQL Query"
           : protocol === "websocket"
             ? "New WebSocket"
             : protocol === "sse"
               ? "New SSE Stream"
-              : "New Request",
+              : "New Request"),
       protocol,
       method: protocol === "graphql" ? "POST" : "GET",
       url:
@@ -1404,6 +1426,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       };
     });
     get().addConsoleLog("info", `Saved "${reqToSave.name}" to collection.`);
+    get().showToast(`Saved "${reqToSave.name}"`, "success");
     return true;
   },
 
@@ -1421,6 +1444,42 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     set((s) => ({
       environments: s.environments.map((e) => (e.id === bumped.id ? bumped : e)),
     }));
+  },
+
+  renameEnvironment: (envId, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const existing = get().environments.find((e) => e.id === envId);
+    if (!existing) return;
+    const updated: Environment = {
+      ...existing,
+      name: trimmed,
+      revision: (existing.revision ?? 1) + 1,
+    };
+    void saveEnvironment(updated);
+    set((s) => ({
+      environments: s.environments.map((e) => (e.id === envId ? updated : e)),
+    }));
+    get().showToast(`Renamed environment to "${trimmed}"`, "success");
+  },
+
+  duplicateEnvironment: (envId) => {
+    const existing = get().environments.find((e) => e.id === envId);
+    if (!existing) return null;
+    const copy: Environment = {
+      ...existing,
+      id: uid("env"),
+      name: `${existing.name} (Copy)`,
+      revision: 1,
+      variables: existing.variables.map((v) => ({ ...v, id: uid("var") })),
+    };
+    void saveEnvironment(copy);
+    set((s) => ({
+      environments: [...s.environments, copy],
+      activeEnvironmentId: copy.id,
+    }));
+    get().showToast(`Duplicated "${existing.name}"`, "success");
+    return copy;
   },
 
   deleteEnvironment: (envId) => {
@@ -1719,8 +1778,73 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     })),
 
   triggerSendActiveTab: () => set((s) => ({ sendTriggerCount: s.sendTriggerCount + 1 })),
+  triggerSaveEnv: () => set((s) => ({ saveEnvTriggerCount: s.saveEnvTriggerCount + 1 })),
 
   setActiveEnvironment: (envId) => set({ activeEnvironmentId: envId }),
+
+  applyScriptVariableUpdates: (envUpdates, globalUpdates) => {
+    const s = get();
+    const envEntries = envUpdates ? Object.entries(envUpdates) : [];
+    const globalEntries = globalUpdates ? Object.entries(globalUpdates) : [];
+
+    if (envEntries.length > 0) {
+      const activeEnv = s.environments.find((e) => e.id === s.activeEnvironmentId);
+      if (activeEnv) {
+        let nextVars = activeEnv.variables.map((v) => ({ ...v }));
+        for (const [key, val] of envEntries) {
+          if (val === null) {
+            nextVars = nextVars.filter((v) => v.key !== key);
+          } else {
+            const existing = nextVars.find((v) => v.key === key);
+            if (existing) {
+              existing.currentValue = val;
+              existing.enabled = true;
+            } else {
+              nextVars.push({
+                id: uid("var"),
+                key,
+                initialValue: "",
+                currentValue: val,
+                enabled: true,
+                secret: false,
+              });
+            }
+          }
+        }
+        get().updateEnvironment({ ...activeEnv, variables: nextVars });
+      } else {
+        get().addConsoleLog(
+          "warn",
+          "vz.environment.set(): No active environment selected — select an environment to persist variable updates.",
+        );
+      }
+    }
+
+    if (globalEntries.length > 0) {
+      let nextGlobals = get().globals.map((v) => ({ ...v }));
+      for (const [key, val] of globalEntries) {
+        if (val === null) {
+          nextGlobals = nextGlobals.filter((v) => v.key !== key);
+        } else {
+          const existing = nextGlobals.find((v) => v.key === key);
+          if (existing) {
+            existing.currentValue = val;
+            existing.enabled = true;
+          } else {
+            nextGlobals.push({
+              id: uid("var"),
+              key,
+              initialValue: "",
+              currentValue: val,
+              enabled: true,
+              secret: false,
+            });
+          }
+        }
+      }
+      get().updateGlobals(nextGlobals);
+    }
+  },
 
   collectActiveVariables: () => {
     const s = get();
@@ -1801,4 +1925,14 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),
   requestConfirm: (config) => set({ confirmDialog: config }),
   closeConfirm: () => set({ confirmDialog: null }),
+  showToast: (message, variant = "success") => {
+    const id = uid("toast");
+    set((s) => ({
+      toasts: [...s.toasts.slice(-3), { id, message, variant }],
+    }));
+    setTimeout(() => {
+      set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+    }, 2600);
+  },
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileCode, GripVertical, Plus, Trash2 } from "lucide-react";
 import { filterHeaderTemplates } from "../../lib/httpHeaders";
 import type { KeyValue } from "../../types/velloz";
+import { VarInput } from "./VarInput";
 
 interface KeyValueTableProps {
   rows: KeyValue[];
@@ -229,12 +230,15 @@ export function KeyValueTable({
                       </div>
                     )}
                   </div>
-                  <input
-                    value={row.value}
-                    onChange={(e) => updateRow(row.id, { value: e.target.value })}
-                    placeholder={valuePlaceholder}
-                    className="h-8 rounded-lg border border-transparent bg-[var(--vz-surface)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:border-[var(--vz-primary-brand)]"
-                  />
+                  <div className="flex h-8 min-w-0 items-center rounded-lg border border-transparent bg-[var(--vz-surface)] px-2.5 focus-within:border-[var(--vz-primary-brand)]">
+                    <VarInput
+                      ariaLabel={`${row.key || keyPlaceholder} value`}
+                      value={row.value}
+                      onChange={(val) => updateRow(row.id, { value: val })}
+                      placeholder={valuePlaceholder}
+                      className="!text-xs"
+                    />
+                  </div>
                   <button
                     type="button"
                     aria-label="Delete row"

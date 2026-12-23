@@ -217,9 +217,9 @@ export function RunnerView() {
           <aside
             aria-label="Run Suites Sidebar"
             style={{ width: `${sidebarWidth}px` }}
-            className="vz-card-subtle flex shrink-0 flex-col justify-between gap-4 rounded-[20px] p-4"
+            className="vz-card-subtle flex shrink-0 flex-col justify-between gap-2.5 rounded-[20px] p-2.5"
           >
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[15px] font-bold text-[var(--vz-text-primary)]">Run Suites</h2>
             <button
@@ -290,7 +290,7 @@ export function RunnerView() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-3">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-2">
           <PingoMascot
             variant="sending"
             size={40}
@@ -315,7 +315,7 @@ export function RunnerView() {
       {/* Main Runner Workspace */}
       <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden">
         {/* Hero Run Banner */}
-        <div className="vz-hero-banner flex flex-wrap items-center justify-between gap-4 rounded-[20px] p-5">
+        <div className="vz-hero-banner flex flex-wrap items-center justify-between gap-2.5 rounded-[20px] p-2.5">
           <div className="flex min-w-0 items-center gap-4">
             <PingoMascot
               variant="celebrate"
@@ -455,7 +455,7 @@ export function RunnerView() {
         </div>
 
         {dataDrawerOpen && (
-          <div className="vz-card flex flex-col gap-2 rounded-[20px] p-4 text-xs">
+          <div className="vz-card flex flex-col gap-2 rounded-[20px] p-2.5 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-[var(--vz-text-primary)]">
                 Iteration Data (CSV or JSON Array)
@@ -509,7 +509,7 @@ export function RunnerView() {
           ].map(({ label, val, icon: Icon, bg, fg }) => (
             <div
               key={label}
-              className="vz-card flex items-center justify-between gap-3 rounded-[20px] p-4"
+              className="vz-card flex items-center justify-between gap-2.5 rounded-[20px] p-2.5"
             >
               <div className="flex flex-col gap-1">
                 <span className="text-xs font-semibold text-[var(--vz-text-muted)]">{label}</span>
@@ -532,7 +532,7 @@ export function RunnerView() {
 
         {/* Split Execution List + Step Assertion Inspector */}
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-1 overflow-hidden xl:grid-cols-[1.35fr_1fr]">
-          <article className="vz-card flex min-h-0 flex-col gap-3 overflow-hidden rounded-[20px] p-5">
+          <article className="vz-card flex min-h-0 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--vz-border-card)] pb-3">
               <div className="flex items-center gap-1.5">
                 {(
@@ -618,7 +618,7 @@ export function RunnerView() {
             </div>
           </article>
 
-          <article className="vz-card flex min-h-0 flex-col gap-4 overflow-hidden rounded-[20px] p-5">
+          <article className="vz-card flex min-h-0 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5">
             {!selectedStep ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-xs text-[var(--vz-text-muted)]">
                 <PingoMascot variant="inspect" size={48} />

@@ -91,7 +91,7 @@ export function TabBar() {
     <div
       role="tablist"
       aria-label="Open request tabs"
-      className="relative flex items-center gap-1 overflow-x-auto"
+      className="vz-no-scrollbar relative flex items-center gap-1 overflow-x-auto"
     >
       {tabs.map((tab, idx) => {
         const active = tab.id === activeTabId;

@@ -471,6 +471,10 @@ pub struct HttpResponse {
     pub resolved_method: String,
     #[serde(default)]
     pub content_type: String,
+    #[serde(default)]
+    pub env_updates: HashMap<String, Option<String>>,
+    #[serde(default)]
+    pub global_updates: HashMap<String, Option<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

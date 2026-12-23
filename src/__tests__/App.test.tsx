@@ -297,6 +297,9 @@ describe("App — Velloz Stitch Workbench Integration", () => {
     const resolvedToken = container.querySelector('[data-var-state="resolved"]') as HTMLElement | null;
     expect(resolvedToken).not.toBeNull();
     expect(resolvedToken?.textContent).toBe("{{baseurl}}");
+    // Ensure pill highlight uses zero-layout-width styling so caret never drifts
+    expect(resolvedToken?.className).not.toMatch(/\bpx-/);
+    expect(resolvedToken?.className).not.toMatch(/\bfont-semibold\b/);
 
     // Hovering over the {{baseurl}} token shows value popover with scope + value
     resolvedToken!.getBoundingClientRect = () =>
@@ -316,6 +319,14 @@ describe("App — Velloz Stitch Workbench Integration", () => {
     expect(within(tooltip).getByText("{{baseurl}}")).toBeInTheDocument();
     expect(within(tooltip).getByText("ENV · Local")).toBeInTheDocument();
     expect(within(tooltip).getByText("localhost:8080")).toBeInTheDocument();
+
+    // Typing {{ opens portal autocomplete listbox; Enter inserts suggestion
+    fireEvent.change(urlInput, { target: { value: "http://{{", selectionStart: 9 } });
+    const listbox = screen.getByRole("listbox", { name: "Variable suggestions" });
+    expect(within(listbox).getByRole("option", { name: /\{\{baseurl\}\}/i })).toBeInTheDocument();
+    fireEvent.keyDown(urlInput, { key: "Enter" });
+    expect(urlInput).toHaveValue("http://{{baseurl}}");
+    expect(screen.queryByRole("listbox", { name: "Variable suggestions" })).not.toBeInTheDocument();
 
     // Render request error directly in ResponsePane
     const tabId = useWorkbenchStore.getState().tabs[0].id;
@@ -339,5 +350,141 @@ describe("App — Velloz Stitch Workbench Integration", () => {
     expect(screen.getByText("ERROR")).toBeInTheDocument();
     expect(screen.getByText("Could not send request")).toBeInTheDocument();
     expect(screen.getByText(/Unresolved variable/i)).toBeInTheDocument();
+  });
+
+  it("opens Create New dialog from + button to create collection, folder, and protocol request", () => {
+    render(<App />);
+    const sidebar = screen.getByRole("complementary", { name: "Collections Explorer" });
+
+    // Create Collection via + dialog
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Create new item" }));
+    const dlg1 = screen.getByRole("dialog", { name: "Create new item" });
+    fireEvent.change(within(dlg1).getByLabelText("Collection Name"), {
+      target: { value: "Billing API" },
+    });
+    fireEvent.click(within(dlg1).getByRole("button", { name: "Create Collection" }));
+    expect(useWorkbenchStore.getState().collections[0].name).toBe("Billing API");
+
+    // Create Folder via + dialog
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Create new item" }));
+    const dlg2 = screen.getByRole("dialog", { name: "Create new item" });
+    fireEvent.click(within(dlg2).getByRole("tab", { name: "Folder" }));
+    fireEvent.change(within(dlg2).getByLabelText("Folder Name"), {
+      target: { value: "Invoices" },
+    });
+    fireEvent.click(within(dlg2).getByRole("button", { name: "Create Folder" }));
+    expect(useWorkbenchStore.getState().collections[0].folders[0].name).toBe("Invoices");
+
+    // Create GraphQL Request inside Invoices folder via + dialog
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Create new item" }));
+    const dlg3 = screen.getByRole("dialog", { name: "Create new item" });
+    fireEvent.click(within(dlg3).getByRole("tab", { name: "Request" }));
+    fireEvent.change(within(dlg3).getByLabelText("Request Name"), {
+      target: { value: "ListInvoices" },
+    });
+    fireEvent.click(within(dlg3).getByRole("button", { name: /GraphQL/i }));
+    const folderId = useWorkbenchStore.getState().collections[0].folders[0].id;
+    fireEvent.change(within(dlg3).getByLabelText("Folder (Optional)"), {
+      target: { value: folderId },
+    });
+    fireEvent.click(within(dlg3).getByRole("button", { name: "Create Request" }));
+
+    const createdReq = useWorkbenchStore.getState().collections[0].folders[0].requests[0];
+    expect(createdReq.name).toBe("ListInvoices");
+    expect(createdReq.protocol).toBe("graphql");
+  });
+
+  it("syncs Initial Value to Current Value, toggles secret cleanly, shows save toast, and supports rename/duplicate/delete in EnvSwitcherModal", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: /No Env/i }));
+    const dlg = screen.getByRole("dialog", { name: "Active Environment Quick Edit" });
+
+    // Create a new environment via aligned "+ New Env" button
+    fireEvent.click(within(dlg).getByRole("button", { name: /New Env/i }));
+    fireEvent.change(within(dlg).getByPlaceholderText("Environment name..."), {
+      target: { value: "Staging" },
+    });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Create environment" }));
+
+    // Add a new variable and type multi-char Initial Value — Current Value must stay synced
+    fireEvent.click(within(dlg).getByRole("button", { name: /Add Var/i }));
+    const keyInputs = within(dlg).getAllByPlaceholderText("baseUrl");
+    const initInputs = within(dlg).getAllByPlaceholderText("Shared value");
+    const curInputs = within(dlg).getAllByPlaceholderText("Local override");
+
+    const lastIdx = keyInputs.length - 1;
+    fireEvent.change(keyInputs[lastIdx], { target: { value: "baseUrl" } });
+    fireEvent.change(initInputs[lastIdx], { target: { value: "h" } });
+    fireEvent.change(initInputs[lastIdx], { target: { value: "http://staging.local" } });
+    expect(curInputs[lastIdx]).toHaveValue("http://staging.local");
+
+    // Toggle secret ON then OFF consistently
+    const secretBtn = within(dlg).getByRole("button", { name: "Toggle secret for baseUrl" });
+    expect(secretBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(secretBtn);
+    expect(secretBtn).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(secretBtn);
+    expect(secretBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Save shows bottom-right toast notification
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save Environment" }));
+    expect(screen.getByText('Saved environment "Staging"')).toBeInTheDocument();
+    const saved = useWorkbenchStore.getState().environments[0];
+    const savedVar = saved.variables.find((v) => v.key === "baseUrl");
+    expect(savedVar?.currentValue).toBe("http://staging.local");
+
+    // Duplicate environment
+    fireEvent.click(within(dlg).getByRole("button", { name: "Duplicate environment Staging" }));
+    expect(useWorkbenchStore.getState().environments).toHaveLength(2);
+    expect(useWorkbenchStore.getState().environments[1].name).toBe("Staging (Copy)");
+
+    // Rename duplicated environment inline
+    fireEvent.click(within(dlg).getByRole("button", { name: "Rename environment Staging (Copy)" }));
+    const renameInput = within(dlg).getByRole("textbox", {
+      name: "Rename environment Staging (Copy)",
+    });
+    fireEvent.change(renameInput, { target: { value: "QA" } });
+    fireEvent.keyDown(renameInput, { key: "Enter" });
+    expect(useWorkbenchStore.getState().environments[1].name).toBe("QA");
+
+    // Delete QA environment via confirmation dialog
+    fireEvent.click(within(dlg).getByRole("button", { name: "Delete Environment" }));
+    const confirm = screen.getByRole("alertdialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    expect(useWorkbenchStore.getState().environments).toHaveLength(1);
+  });
+
+  it("shows CMD + K shortcut badge and routes Cmd+S to environment save instead of background request tab", () => {
+    render(<App />);
+    expect(screen.getByText("CMD + K")).toBeInTheDocument();
+
+    // Open a dirty Login request tab and create an environment
+    act(() => {
+      useWorkbenchStore.getState().openNewTab("http", "Login");
+      useWorkbenchStore.getState().addEnvironment({
+        id: "env-dev-s",
+        workspaceId: useWorkbenchStore.getState().activeWorkspaceId,
+        name: "Dev",
+        revision: 1,
+        variables: [],
+      });
+    });
+    expect(useWorkbenchStore.getState().tabs[0].dirty).toBe(true);
+
+    // Navigate to Environments view and press Cmd+S -> saves env, leaves Login tab dirty
+    fireEvent.click(screen.getByRole("button", { name: "Environments" }));
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    expect(screen.getByText('Saved environment "Dev"')).toBeInTheDocument();
+    expect(useWorkbenchStore.getState().tabs[0].dirty).toBe(true);
+
+    // Go back to Collections and open EnvSwitcherModal -> edit name + Cmd+S saves modal draft, leaves Login tab dirty
+    fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Dev$/i }));
+    const dlg = screen.getByRole("dialog", { name: "Active Environment Quick Edit" });
+    fireEvent.change(within(dlg).getByLabelText("Name"), { target: { value: "Dev Renamed" } });
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    expect(useWorkbenchStore.getState().environments[0].name).toBe("Dev Renamed");
+    expect(useWorkbenchStore.getState().tabs[0].dirty).toBe(true);
   });
 });

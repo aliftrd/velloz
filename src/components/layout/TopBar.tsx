@@ -183,7 +183,7 @@ export function TopBar() {
           </div>
         )}
 
-        {/* Global Search Input -> Command Palette (⌘K) */}
+        {/* Global Search Input -> Command Palette (CMD + K) */}
         <button
           type="button"
           onClick={() => setCommandPaletteOpen(true)}
@@ -194,8 +194,8 @@ export function TopBar() {
           <span className="flex-1 truncate text-xs font-medium text-[var(--vz-text-muted)]">
             Search endpoints, collections...
           </span>
-          <span className="inline-flex h-6 shrink-0 items-center justify-center rounded-md border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-2 font-mono text-[11px] font-medium leading-none text-[var(--vz-text-muted)]">
-            ⌘K
+          <span className="inline-flex h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-2 font-mono text-[10px] font-semibold leading-none text-[var(--vz-text-muted)]">
+            CMD + K
           </span>
         </button>
       </div>

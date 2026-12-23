@@ -115,7 +115,7 @@ export function GraphQLWorkbench({ tab }: GraphQLWorkbenchProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden text-xs">
-      <div className="vz-card flex items-center gap-3 rounded-2xl p-2">
+      <div className="vz-card flex items-center gap-2 rounded-full p-1.5">
         <span
           className="inline-flex h-9 shrink-0 items-center rounded-full px-4 font-mono text-xs font-semibold"
           style={{ backgroundColor: "var(--vz-graphql-bg)", color: "var(--vz-graphql-text)" }}
@@ -162,8 +162,8 @@ export function GraphQLWorkbench({ tab }: GraphQLWorkbenchProps) {
           responseLayout === "right" ? "grid-cols-2" : "grid-rows-2"
         }`}
       >
-        <section className="vz-card flex min-h-0 flex-col gap-3 overflow-hidden rounded-[20px] p-5">
-          <div className="flex items-center justify-between border-b border-[var(--vz-border-card)] pb-2.5">
+        <section className="vz-card flex min-h-0 flex-col gap-2 overflow-hidden rounded-[20px] p-2.5">
+          <div className="flex items-center justify-between border-b border-[var(--vz-border-card)] pb-2">
             <span className="rounded-full bg-[var(--vz-primary-soft)] px-3 py-1 text-xs font-semibold text-[var(--vz-primary)]">
               Query &amp; Variables
             </span>

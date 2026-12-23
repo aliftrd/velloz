@@ -1,4 +1,5 @@
 import type { AuthConfig } from "../../types/velloz";
+import { VarInput } from "../shared/VarInput";
 
 interface AuthTabProps {
   auth: AuthConfig;
@@ -56,12 +57,15 @@ export function AuthTab({ auth, onChange }: AuthTabProps) {
       </div>
 
       {auth.type === "bearer" && (
-        <input
-          value={auth.token}
-          onChange={(e) => onChange({ type: "bearer", token: e.target.value })}
-          placeholder="Bearer token or {{api_key}}"
-          className="h-10 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
-        />
+        <div className="flex h-10 items-center rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 focus-within:border-[var(--vz-primary-brand)]">
+          <VarInput
+            ariaLabel="Bearer token"
+            value={auth.token}
+            onChange={(val) => onChange({ type: "bearer", token: val })}
+            placeholder="Bearer token or {{token}}"
+            className="!text-xs"
+          />
+        </div>
       )}
 
       {auth.type === "basic" && (
@@ -90,12 +94,15 @@ export function AuthTab({ auth, onChange }: AuthTabProps) {
             placeholder="Key"
             className="h-10 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none"
           />
-          <input
-            value={auth.value}
-            onChange={(e) => onChange({ ...auth, value: e.target.value })}
-            placeholder="Value"
-            className="h-10 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none"
-          />
+          <div className="flex h-10 items-center rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 focus-within:border-[var(--vz-primary-brand)]">
+            <VarInput
+              ariaLabel="API key value"
+              value={auth.value}
+              onChange={(val) => onChange({ ...auth, value: val })}
+              placeholder="Value or {{api_key}}"
+              className="!text-xs"
+            />
+          </div>
           <select
             value={auth.in}
             onChange={(e) => onChange({ ...auth, in: e.target.value as "header" | "query" })}

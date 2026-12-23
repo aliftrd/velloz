@@ -17,6 +17,7 @@ import {
 } from "./components/modals";
 import { PingoMascot } from "./components/shared/PingoMascot";
 import { SidebarResizer } from "./components/shared/SidebarResizer";
+import { ToastContainer } from "./components/shared/ToastContainer";
 import { CollectionTree } from "./components/sidebar/CollectionTree";
 import { EnvironmentsView } from "./components/views/EnvironmentsView";
 import { HistoryView } from "./components/views/HistoryView";
@@ -76,8 +77,12 @@ export function App() {
       useWorkbenchStore.getState().openNewTab("http");
     }).then((fn) => unsubs.push(fn));
     void listenEvent("shortcut:save", () => {
-      const id = useWorkbenchStore.getState().activeTabId;
-      if (id) useWorkbenchStore.getState().saveTabToCollection(id);
+      const s = useWorkbenchStore.getState();
+      if (s.envModalOpen || s.activeSidebarView === "environments") {
+        s.triggerSaveEnv();
+      } else if (s.activeSidebarView === "collections" && s.activeTabId) {
+        s.saveTabToCollection(s.activeTabId);
+      }
     }).then((fn) => unsubs.push(fn));
     return () => {
       for (const fn of unsubs) fn();
@@ -91,7 +96,10 @@ export function App() {
       }
     },
     onSave: () => {
-      if (activeTab) {
+      const s = useWorkbenchStore.getState();
+      if (s.envModalOpen || s.activeSidebarView === "environments") {
+        s.triggerSaveEnv();
+      } else if (s.activeSidebarView === "collections" && activeTab) {
         saveTabToCollection(activeTab.id);
       }
     },
@@ -186,6 +194,7 @@ export function App() {
       <TeamSyncModal />
       <SettingsModal />
       <ConfirmDialog />
+      <ToastContainer />
     </div>
   );
 }

@@ -298,3 +298,12 @@ pre,
 ::-webkit-scrollbar-thumb:hover {
   background: var(--vz-text-muted);
 }
+
+/* Hide scrollbars on horizontal tab bars while keeping smooth trackpad/wheel scroll */
+.vz-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.vz-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
