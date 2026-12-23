@@ -150,7 +150,7 @@ export function WebSocketWorkbench({ tab }: WebSocketWorkbenchProps) {
           <textarea
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            className="min-h-0 flex-1 resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+            className="min-h-0 flex-1 resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
           />
         </section>
 

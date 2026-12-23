@@ -317,60 +317,6 @@ export async function setAlwaysOnTop(alwaysOnTop: boolean): Promise<void> {
   await invoke("set_always_on_top", { alwaysOnTop });
 }
 
-export interface AiAssistantResult {
-  action: string;
-  source: string;
-  title: string;
-  summary: string;
-  diagnostics: { severity: string; title: string; detail: string }[];
-  generatedCode?: string | null;
-  codeLanguage?: string | null;
-  patches: {
-    label: string;
-    description: string;
-    setHeader?: [string, string] | null;
-    setTestScript?: string | null;
-    setPreRequestScript?: string | null;
-    disableSslVerify?: boolean;
-  }[];
-  suggestedEndpoints: { name: string; method: string; url: string; description: string }[];
-}
-
-export async function runPostbotAssistant(input: {
-  action: "fix_response" | "visualize" | "write_tests" | "debug" | "explore";
-  request: RequestItem;
-  response?: HttpResponse | null;
-  customPrompt?: string;
-  provider?: "smart_local" | "gemini" | "open_ai" | "ollama";
-  apiKey?: string;
-  baseUrl?: string;
-  model?: string;
-}): Promise<AiAssistantResult> {
-  if (!isTauriRuntime()) {
-    return {
-      action: input.action,
-      source: "smart-local",
-      title: `Postbot (${input.action})`,
-      summary: `Analyzed ${input.request.method} ${input.request.url} in browser preview mode.`,
-      diagnostics: [
-        {
-          severity: "ok",
-          title: "Smart Local Ready",
-          detail: "Run inside Tauri desktop app for full Rust Postbot & LLM backends.",
-        },
-      ],
-      patches: [],
-      suggestedEndpoints: [],
-    };
-  }
-  return invoke<AiAssistantResult>("run_postbot_assistant", {
-    input: {
-      ...input,
-      request: normalizeRequestItem(input.request),
-    },
-  });
-}
-
 export interface McpServerStatus {
   running: boolean;
   port: number;

@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Eye, EyeOff, Layers, Pencil, Plus, Trash2, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Layers,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import { reorderArray, usePointerReorder } from "../../hooks/usePointerReorder";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type { EnvVariable, Environment } from "../../types/velloz";
 
@@ -30,6 +42,11 @@ export function EnvSwitcherModal() {
   const [draftVars, setDraftVars] = useState<EnvVariable[]>([]);
   const [savedNotice, setSavedNotice] = useState(false);
   const lastSaveTriggerRef = useRef(saveEnvTriggerCount);
+
+  const { dragState, startDrag } = usePointerReorder({
+    dataAttr: "data-env-modal-var-index",
+    onReorder: (from, to) => setDraftVars((prev) => reorderArray(prev, from, to)),
+  });
 
   const activeEnv = environments.find((e) => e.id === activeEnvironmentId) ?? null;
 
@@ -414,7 +431,8 @@ export function EnvSwitcherModal() {
                   </button>
                 </div>
 
-                <div className="grid shrink-0 grid-cols-[20px_1fr_1fr_1fr_28px_28px] items-center gap-2 border-b border-[var(--vz-border-card)] pb-2 text-[11px] font-semibold text-[var(--vz-text-muted)]">
+                <div className="grid shrink-0 grid-cols-[24px_20px_1fr_1fr_1fr_28px_28px] items-center gap-2 border-b border-[var(--vz-border-card)] pb-2 text-[11px] font-semibold text-[var(--vz-text-muted)]">
+                  <span />
                   <span />
                   <span>Variable</span>
                   <span>Initial Value</span>
@@ -431,13 +449,36 @@ export function EnvSwitcherModal() {
                       No variables yet. Click <strong>+ Add Var</strong> to define one.
                     </div>
                   ) : (
-                    draftVars.map((v) => {
+                    draftVars.map((v, idx) => {
                       const isSecret = Boolean(v.secret);
+                      const isDragging = dragState?.from === idx;
+                      const isDropOver =
+                        dragState !== null && dragState.over === idx && dragState.from !== idx;
                       return (
                         <div
                           key={v.id}
-                          className="grid grid-cols-[20px_1fr_1fr_1fr_28px_28px] items-center gap-2"
+                          data-env-modal-var-index={idx}
+                          style={
+                            isDropOver
+                              ? dragState!.position === "before"
+                                ? { boxShadow: "inset 0 2px 0 0 var(--vz-primary-brand)" }
+                                : { boxShadow: "inset 0 -2px 0 0 var(--vz-primary-brand)" }
+                              : undefined
+                          }
+                          className={`grid grid-cols-[24px_20px_1fr_1fr_1fr_28px_28px] items-center gap-2 rounded-xl py-0.5 transition-colors ${
+                            isDragging ? "opacity-45" : ""
+                          } ${isDropOver ? "bg-[var(--vz-primary-soft)]/50" : ""}`}
                         >
+                          <button
+                            type="button"
+                            aria-label={`Drag to reorder ${v.key || "variable"}`}
+                            title="Drag to reorder"
+                            onPointerDown={(e) => startDrag(idx, e)}
+                            onMouseDown={(e) => startDrag(idx, e)}
+                            className="inline-flex h-6 w-6 touch-none cursor-grab select-none items-center justify-center rounded-md text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] active:cursor-grabbing"
+                          >
+                            <GripVertical className="pointer-events-none h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
                           <input
                             type="checkbox"
                             checked={v.enabled}

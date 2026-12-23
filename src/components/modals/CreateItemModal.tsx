@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FilePlus2, FolderOpen, FolderPlus, Plus, X } from "lucide-react";
 import { methodBadgeStyle } from "../../lib/theme";
+import { STANDALONE_COLLECTION_ID, isStandaloneCollection } from "../../store/defaults";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type { Folder } from "../../types/velloz";
 
@@ -45,8 +46,18 @@ export function CreateItemModal({
   initialFolderId,
   onClose,
 }: CreateItemModalProps) {
-  const { collections, createCollection, createFolder, createRequestInCollection } =
-    useWorkbenchStore();
+  const {
+    collections,
+    createCollection,
+    createFolder,
+    createRequestInCollection,
+    ensureStandaloneCollection,
+  } = useWorkbenchStore();
+
+  const regularCollections = useMemo(
+    () => collections.filter((c) => !isStandaloneCollection(c)),
+    [collections],
+  );
 
   const [kind, setKind] = useState<CreateItemKind>(initialKind);
   const [name, setName] = useState("");
@@ -56,12 +67,12 @@ export function CreateItemModal({
 
   useEffect(() => {
     if (!open) return;
-    setKind(collections.length === 0 ? "collection" : initialKind);
+    setKind(regularCollections.length === 0 ? "collection" : initialKind);
     setName("");
     setProtocol("http");
-    setTargetColId(initialCollectionId || collections[0]?.id || "");
+    setTargetColId(initialCollectionId || regularCollections[0]?.id || STANDALONE_COLLECTION_ID);
     setTargetFolderId(initialFolderId || "");
-  }, [open, initialKind, initialCollectionId, initialFolderId, collections]);
+  }, [open, initialKind, initialCollectionId, initialFolderId, regularCollections]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,8 +84,11 @@ export function CreateItemModal({
   }, [open, onClose]);
 
   const selectedCol = useMemo(
-    () => collections.find((c) => c.id === targetColId) ?? collections[0] ?? null,
-    [collections, targetColId],
+    () =>
+      targetColId === STANDALONE_COLLECTION_ID
+        ? collections.find((c) => isStandaloneCollection(c)) ?? null
+        : regularCollections.find((c) => c.id === targetColId) ?? regularCollections[0] ?? null,
+    [collections, regularCollections, targetColId],
   );
 
   const folderOptions = useMemo(
@@ -83,8 +97,6 @@ export function CreateItemModal({
   );
 
   if (!open) return null;
-
-  const canCreateNested = collections.length > 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,17 +107,20 @@ export function CreateItemModal({
       return;
     }
 
-    if (!selectedCol) return;
+    const colId =
+      targetColId === STANDALONE_COLLECTION_ID || !selectedCol
+        ? ensureStandaloneCollection().id
+        : selectedCol.id;
 
     if (kind === "folder") {
       const folderName = name.trim() || "New Folder";
-      createFolder(selectedCol.id, folderName, targetFolderId || null);
+      createFolder(colId, folderName, targetFolderId || null);
       onClose();
       return;
     }
 
     createRequestInCollection(
-      selectedCol.id,
+      colId,
       targetFolderId || null,
       protocol,
       name.trim() || undefined,
@@ -159,8 +174,8 @@ export function CreateItemModal({
             {(
               [
                 { id: "collection", label: "Collection", icon: FolderOpen, disabled: false },
-                { id: "folder", label: "Folder", icon: FolderPlus, disabled: !canCreateNested },
-                { id: "request", label: "Request", icon: FilePlus2, disabled: !canCreateNested },
+                { id: "folder", label: "Folder", icon: FolderPlus, disabled: false },
+                { id: "request", label: "Request", icon: FilePlus2, disabled: false },
               ] as const
             ).map(({ id, label, icon: Icon, disabled }) => (
               <button
@@ -181,12 +196,6 @@ export function CreateItemModal({
               </button>
             ))}
           </div>
-
-          {!canCreateNested && (
-            <p className="rounded-xl bg-[var(--vz-surface-subtle)] px-3 py-2 text-[11px] text-[var(--vz-text-muted)]">
-              Create your first collection to add folders and requests inside it.
-            </p>
-          )}
 
           {/* Name Input */}
           <div className="flex flex-col gap-1.5">
@@ -258,7 +267,7 @@ export function CreateItemModal({
           )}
 
           {/* Location Selectors (Folder & Request) */}
-          {kind !== "collection" && selectedCol && (
+          {kind !== "collection" && (
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
                 <label
@@ -269,14 +278,15 @@ export function CreateItemModal({
                 </label>
                 <select
                   id="create-item-collection"
-                  value={selectedCol.id}
+                  value={targetColId}
                   onChange={(e) => {
                     setTargetColId(e.target.value);
                     setTargetFolderId("");
                   }}
                   className="h-9 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-2.5 text-xs font-medium text-[var(--vz-text-primary)] outline-none focus:border-[var(--vz-primary-brand)]"
                 >
-                  {collections.map((c) => (
+                  <option value={STANDALONE_COLLECTION_ID}>None (Standalone)</option>
+                  {regularCollections.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
@@ -297,7 +307,9 @@ export function CreateItemModal({
                   onChange={(e) => setTargetFolderId(e.target.value)}
                   className="h-9 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-2.5 text-xs font-medium text-[var(--vz-text-primary)] outline-none focus:border-[var(--vz-primary-brand)]"
                 >
-                  <option value="">Collection Root</option>
+                  <option value="">
+                    {targetColId === STANDALONE_COLLECTION_ID ? "Sidebar Root" : "Collection Root"}
+                  </option>
                   {folderOptions.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.label}

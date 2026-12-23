@@ -18,6 +18,7 @@ import {
   stopCollectionRun,
 } from "../../lib/tauri";
 import { methodBadgeStyle } from "../../lib/theme";
+import { isStandaloneCollection } from "../../store/defaults";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import {
   TAURI_EVENTS,
@@ -78,7 +79,8 @@ export function RunnerView() {
     sidebarCollapsed,
     addConsoleLog,
   } = useWorkbenchStore();
-  const [collectionId, setCollectionId] = useState(collections[0]?.id ?? "");
+  const runnableCollections = collections.filter((c) => !isStandaloneCollection(c));
+  const [collectionId, setCollectionId] = useState(runnableCollections[0]?.id ?? "");
   const [folderId, setFolderId] = useState<string>("");
   const [iterations, setIterations] = useState(1);
   const [delayMs, setDelayMs] = useState(0);
@@ -334,8 +336,8 @@ export function RunnerView() {
                   }}
                   className="h-9 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-3.5 text-sm font-bold text-[var(--vz-text-primary)] outline-none"
                 >
-                  {collections.length === 0 && <option value="">No collections yet</option>}
-                  {collections.map((c) => (
+                  {runnableCollections.length === 0 && <option value="">No collections yet</option>}
+                  {runnableCollections.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
@@ -470,7 +472,7 @@ export function RunnerView() {
               value={iterationDataRaw}
               onChange={(e) => setIterationDataRaw(e.target.value)}
               placeholder={'userId,role\n101,maintainer\n102,developer'}
-              className="w-full resize-none rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+              className="w-full resize-none rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
             />
           </div>
         )}

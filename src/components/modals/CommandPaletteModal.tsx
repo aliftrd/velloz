@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Layers, PlusCircle, Search, Settings, Upload } from "lucide-react";
 import { methodBadgeStyle } from "../../lib/theme";
+import { isStandaloneCollection } from "../../store/defaults";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type { RequestItem } from "../../types/velloz";
 
@@ -39,14 +40,17 @@ export function CommandPaletteModal() {
     const list: PaletteItem[] = [];
 
     for (const col of collections) {
-      list.push({
-        id: `col-${col.id}`,
-        category: "collections",
-        badge: "COL",
-        label: col.name,
-        subtitle: "Collection",
-        onSelect: () => setActiveSidebarView("collections"),
-      });
+      const standalone = isStandaloneCollection(col);
+      if (!standalone) {
+        list.push({
+          id: `col-${col.id}`,
+          category: "collections",
+          badge: "COL",
+          label: col.name,
+          subtitle: "Collection",
+          onSelect: () => setActiveSidebarView("collections"),
+        });
+      }
 
       const addReq = (r: RequestItem, folderName?: string, folderId?: string | null) => {
         const badge =
@@ -57,12 +61,13 @@ export function CommandPaletteModal() {
               : r.protocol === "sse"
                 ? "SSE"
                 : r.method;
+        const baseLabel = standalone ? "Standalone" : col.name;
         list.push({
           id: `req-${r.id}`,
           category: "requests",
           badge,
           label: r.name || r.url,
-          subtitle: folderName ? `${col.name} · ${folderName}` : col.name,
+          subtitle: folderName ? `${baseLabel} · ${folderName}` : baseLabel,
           onSelect: () => openOrFocusRequestTab(r, col.id, folderId ?? null),
         });
       };
@@ -90,7 +95,7 @@ export function CommandPaletteModal() {
         category: "actions",
         label: "Create New HTTP Request",
         subtitle: "Action",
-        shortcut: "⌘N",
+        shortcut: "CMD + N",
         onSelect: () => openNewTab("http"),
       },
       {
@@ -98,7 +103,7 @@ export function CommandPaletteModal() {
         category: "actions",
         label: "Switch / Quick-Edit Environment",
         subtitle: "Action",
-        shortcut: "⌘E",
+        shortcut: "CMD + E",
         onSelect: () => setEnvModalOpen(true),
       },
       {
@@ -106,7 +111,7 @@ export function CommandPaletteModal() {
         category: "actions",
         label: "Import cURL / Postman / OpenAPI",
         subtitle: "Action",
-        shortcut: "⌘I",
+        shortcut: "CMD + I",
         onSelect: () => setImportModalOpen(true),
       },
       {
@@ -294,7 +299,7 @@ export function CommandPaletteModal() {
         <div className="flex items-center justify-between border-t border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-5 py-3 text-[11px] font-medium text-[var(--vz-text-muted)]">
           <div className="flex items-center gap-4">
             <span>↑↓ Navigate</span>
-            <span>↵ Open</span>
+            <span>Enter Open</span>
             <span>ESC Close</span>
           </div>
           <span>Velloz Quick Jump</span>

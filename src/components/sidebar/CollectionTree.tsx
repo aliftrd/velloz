@@ -1,11 +1,8 @@
 import {
-  ArrowDown,
-  ArrowUp,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
   Copy,
-  FilePlus2,
   Filter,
   Folder as FolderIcon,
   FolderOpen,
@@ -24,41 +21,15 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { methodBadgeStyle } from "../../lib/theme";
+import { STANDALONE_COLLECTION_ID, isStandaloneCollection } from "../../store/defaults";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type { Collection, Folder, RequestItem } from "../../types/velloz";
 import { CreateItemModal, type CreateItemKind } from "../modals/CreateItemModal";
 import { PingoMascot } from "../shared/PingoMascot";
-
-type DragPayload =
-  | { kind: "collection"; colId: string; id: string; label: string; inFolder?: false }
-  | { kind: "folder"; colId: string; id: string; label: string; inFolder: boolean }
-  | { kind: "request"; colId: string; id: string; label: string; badge: string; inFolder: boolean };
-
-type DropIndicator = {
-  targetKind: "collection" | "collection-root" | "folder" | "request";
-  targetColId: string;
-  targetId: string;
-  position: "before" | "after" | "inside";
-};
-
-type RenameTarget = {
-  kind: "collection" | "folder" | "request";
-  colId: string;
-  id: string;
-};
-
-type ContextMenuState = {
-  kind: "collection" | "folder" | "request";
-  colId: string;
-  itemId: string;
-  itemName: string;
-  inFolder?: boolean;
-  x: number;
-  y: number;
-  canMoveUp?: boolean;
-  canMoveDown?: boolean;
-};
+import { TreeContextMenu } from "./TreeContextMenu";
+import type { ContextMenuState, DragPayload, DropIndicator, RenameTarget } from "./treeTypes";
 
 export function CollectionTree() {
   const {
@@ -87,9 +58,17 @@ export function CollectionTree() {
     deleteRequestFromCollection,
     reorderRequest,
     moveRequestToFolder,
+    moveRequestBetweenCollections,
+    moveFolderBetweenCollections,
+    moveRequestToStandalone,
+    moveFolderToStandalone,
     moveRequestStep,
     requestConfirm,
+    showToast,
   } = useWorkbenchStore();
+
+  const standaloneCol = collections.find((c) => isStandaloneCollection(c)) ?? null;
+  const regularCollections = collections.filter((c) => !isStandaloneCollection(c));
 
   const confirmDeleteCollection = (colId: string, name: string) => {
     requestConfirm({
@@ -145,6 +124,7 @@ export function CollectionTree() {
     startY: number;
     started: boolean;
   } | null>(null);
+  const treeContainerRef = useRef<HTMLDivElement>(null);
   const dropIndicatorRef = useRef<DropIndicator | null>(null);
   const suppressClickRef = useRef(false);
 
@@ -171,7 +151,42 @@ export function CollectionTree() {
       clientY: number,
     ): DropIndicator | null => {
       const els = document.elementsFromPoint(clientX, clientY);
-      const rowEl = els.find((el) => el.hasAttribute("data-tree-kind")) as HTMLElement | undefined;
+      let rowEl = els
+        .map((el) => el.closest("[data-tree-kind]") as HTMLElement | null)
+        .find((el): el is HTMLElement => el !== null) ?? null;
+
+      // Fallback: match by vertical band inside tree container, or empty sidebar space -> standalone root
+      if (!rowEl && treeContainerRef.current) {
+        const containerRect = treeContainerRef.current.getBoundingClientRect();
+        if (
+          clientX >= containerRect.left &&
+          clientX <= containerRect.right &&
+          clientY >= containerRect.top &&
+          clientY <= containerRect.bottom
+        ) {
+          const candidates = treeContainerRef.current.querySelectorAll<HTMLElement>("[data-tree-kind]");
+          for (const candidate of candidates) {
+            const r = candidate.getBoundingClientRect();
+            if (clientY >= r.top && clientY <= r.bottom) {
+              rowEl = candidate;
+              break;
+            }
+          }
+          // Dropped in empty space inside the sidebar tree -> move out of collection / folder to standalone root
+          if (
+            !rowEl &&
+            (payload.kind === "request" || payload.kind === "folder") &&
+            (payload.colId !== STANDALONE_COLLECTION_ID || payload.inFolder)
+          ) {
+            return {
+              targetKind: "standalone-root",
+              targetColId: STANDALONE_COLLECTION_ID,
+              targetId: STANDALONE_COLLECTION_ID,
+              position: "inside",
+            };
+          }
+        }
+      }
       if (!rowEl) return null;
 
       const targetKind = rowEl.dataset.treeKind as
@@ -179,6 +194,7 @@ export function CollectionTree() {
         | "collection-root"
         | "folder"
         | "request"
+        | "standalone-root"
         | undefined;
       const targetColId = rowEl.dataset.treeCol;
       const targetId = rowEl.dataset.treeId;
@@ -186,6 +202,22 @@ export function CollectionTree() {
 
       // Ignore dropping onto itself
       if (payload.kind === targetKind && payload.id === targetId) return null;
+
+      // Standalone root drop zone (moves folder/request completely out of any collection)
+      if (targetKind === "standalone-root") {
+        if (
+          (payload.kind === "folder" || payload.kind === "request") &&
+          (payload.colId !== STANDALONE_COLLECTION_ID || payload.inFolder)
+        ) {
+          return {
+            targetKind: "standalone-root",
+            targetColId: STANDALONE_COLLECTION_ID,
+            targetId: STANDALONE_COLLECTION_ID,
+            position: "inside",
+          };
+        }
+        return null;
+      }
 
       const rect = rowEl.getBoundingClientRect();
       const ratio = rect.height > 0 ? (clientY - rect.top) / rect.height : 0.5;
@@ -201,9 +233,14 @@ export function CollectionTree() {
         };
       }
 
-      // Folder or Request dragging stays within its parent collection
-      if (payload.colId !== targetColId) return null;
+      const sameCol = payload.colId === targetColId;
 
+      // Don't highlight a collection header as a drop target when item is already at that collection's root
+      if (sameCol && !payload.inFolder && targetKind === "collection") {
+        return null;
+      }
+
+      // Folder or Request dragging works both inside the same collection AND across collections
       if (payload.kind === "folder") {
         if (targetKind === "collection" || targetKind === "collection-root") {
           return { targetKind, targetColId, targetId, position: "inside" };
@@ -238,35 +275,34 @@ export function CollectionTree() {
       pendingDragRef.current = null;
       dropIndicatorRef.current = null;
       document.body.style.userSelect = "";
+      document.body.style.cursor = "";
       setActiveDrag(null);
       setDropIndicator(null);
     };
 
-    const onPointerMove = (e: PointerEvent) => {
+    const handleMove = (clientX: number, clientY: number) => {
       const pending = pendingDragRef.current;
       if (!pending) return;
 
-      // Safety: if mouse button was released outside WKWebView, clean up immediately
-      if (e.buttons === 0) {
-        cancelDrag();
-        return;
-      }
-
       if (!pending.started) {
-        const dx = e.clientX - pending.startX;
-        const dy = e.clientY - pending.startY;
+        const dx = clientX - pending.startX;
+        const dy = clientY - pending.startY;
         if (Math.hypot(dx, dy) < 5) return;
         pending.started = true;
         document.body.style.userSelect = "none";
+        document.body.style.cursor = "grabbing";
         window.getSelection()?.removeAllRanges();
         setMenu(null);
       }
 
-      setActiveDrag({ payload: pending.payload, x: e.clientX, y: e.clientY });
-      const nextDrop = computeDropTarget(pending.payload, e.clientX, e.clientY);
+      setActiveDrag({ payload: pending.payload, x: clientX, y: clientY });
+      const nextDrop = computeDropTarget(pending.payload, clientX, clientY);
       dropIndicatorRef.current = nextDrop;
       setDropIndicator(nextDrop);
     };
+
+    const onPointerMove = (e: PointerEvent) => handleMove(e.clientX, e.clientY);
+    const onMouseMove = (e: MouseEvent) => handleMove(e.clientX, e.clientY);
 
     const onPointerUp = () => {
       const pending = pendingDragRef.current;
@@ -288,26 +324,69 @@ export function CollectionTree() {
               indicator.position === "before" ? "before" : "after",
             );
           } else if (payload.kind === "folder") {
-            if (indicator.targetKind === "collection" || indicator.targetKind === "collection-root") {
-              reorderFolder(payload.colId, payload.id, null, "inside");
+            const sameCol = payload.colId === indicator.targetColId;
+            if (indicator.targetKind === "standalone-root") {
+              moveFolderToStandalone(payload.colId, payload.id);
+              if (payload.colId !== STANDALONE_COLLECTION_ID) {
+                showToast(`Moved "${payload.label}" out of collection`, "success");
+              }
+            } else if (indicator.targetKind === "collection" || indicator.targetKind === "collection-root") {
+              if (sameCol) reorderFolder(payload.colId, payload.id, null, "inside");
+              else moveFolderBetweenCollections(payload.colId, payload.id, indicator.targetColId, null, "inside");
             } else if (indicator.targetKind === "folder") {
-              reorderFolder(payload.colId, payload.id, indicator.targetId, indicator.position);
+              if (sameCol) {
+                reorderFolder(payload.colId, payload.id, indicator.targetId, indicator.position);
+              } else {
+                moveFolderBetweenCollections(
+                  payload.colId,
+                  payload.id,
+                  indicator.targetColId,
+                  indicator.targetId,
+                  indicator.position,
+                );
+              }
             }
           } else if (payload.kind === "request") {
-            if (indicator.targetKind === "request") {
-              reorderRequest(
-                payload.colId,
-                payload.id,
-                indicator.targetId,
-                indicator.position === "before" ? "before" : "after",
-              );
+            const sameCol = payload.colId === indicator.targetColId;
+            if (indicator.targetKind === "standalone-root") {
+              moveRequestToStandalone(payload.colId, payload.id);
+              if (payload.colId !== STANDALONE_COLLECTION_ID) {
+                showToast(`Moved "${payload.label}" out of collection`, "success");
+              }
+            } else if (indicator.targetKind === "request") {
+              const pos = indicator.position === "before" ? "before" : "after";
+              if (sameCol) {
+                reorderRequest(payload.colId, payload.id, indicator.targetId, pos);
+              } else {
+                moveRequestBetweenCollections(
+                  payload.colId,
+                  payload.id,
+                  indicator.targetColId,
+                  null,
+                  indicator.targetId,
+                  pos,
+                );
+              }
             } else if (indicator.targetKind === "folder") {
-              moveRequestToFolder(payload.colId, payload.id, indicator.targetId);
+              if (sameCol) {
+                moveRequestToFolder(payload.colId, payload.id, indicator.targetId);
+              } else {
+                moveRequestBetweenCollections(
+                  payload.colId,
+                  payload.id,
+                  indicator.targetColId,
+                  indicator.targetId,
+                );
+              }
             } else if (
               indicator.targetKind === "collection" ||
               indicator.targetKind === "collection-root"
             ) {
-              moveRequestToFolder(payload.colId, payload.id, null);
+              if (sameCol) {
+                moveRequestToFolder(payload.colId, payload.id, null);
+              } else {
+                moveRequestBetweenCollections(payload.colId, payload.id, indicator.targetColId, null);
+              }
             }
           }
         }
@@ -323,24 +402,42 @@ export function CollectionTree() {
     };
 
     window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("mouseup", onPointerUp);
     window.addEventListener("pointercancel", cancelDrag);
     window.addEventListener("blur", cancelDrag);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.userSelect = "";
       window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("mouseup", onPointerUp);
       window.removeEventListener("pointercancel", cancelDrag);
       window.removeEventListener("blur", cancelDrag);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [reorderCollection, reorderFolder, reorderRequest, moveRequestToFolder]);
+  }, [
+    reorderCollection,
+    reorderFolder,
+    reorderRequest,
+    moveRequestToFolder,
+    moveRequestBetweenCollections,
+    moveFolderBetweenCollections,
+    moveRequestToStandalone,
+    moveFolderToStandalone,
+    showToast,
+  ]);
 
-  const beginPointerDrag = (e: ReactPointerEvent, payload: DragPayload) => {
+  const beginPointerDrag = (
+    e: ReactPointerEvent | ReactMouseEvent,
+    payload: DragPayload,
+  ) => {
     if (e.button !== 0 || renameTarget) return;
     if ((e.target as HTMLElement).closest("input, [data-no-drag]")) return;
     e.preventDefault();
+    if (pendingDragRef.current) return;
     pendingDragRef.current = {
       payload,
       startX: e.clientX,
@@ -438,6 +535,16 @@ export function CollectionTree() {
             inFolder: folderId !== null,
           })
         }
+        onMouseDown={(e) =>
+          beginPointerDrag(e, {
+            kind: "request",
+            colId,
+            id: req.id,
+            label: req.name,
+            badge,
+            inFolder: folderId !== null,
+          })
+        }
         onContextMenu={(e) =>
           openContextMenu(e, {
             kind: "request",
@@ -445,11 +552,12 @@ export function CollectionTree() {
             itemId: req.id,
             itemName: req.name,
             inFolder: folderId !== null,
+            inCollection: colId !== STANDALONE_COLLECTION_ID,
             canMoveUp: index > 0,
             canMoveDown: index < siblingsCount - 1,
           })
         }
-        className={`group relative flex select-none items-center justify-between gap-1 rounded-xl px-1.5 py-1.5 transition-colors duration-150 ${
+        className={`group relative flex touch-none select-none items-center justify-between gap-1 rounded-xl px-1.5 py-1.5 transition-colors duration-150 ${
           isActive
             ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
             : "text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface)] hover:text-[var(--vz-text-primary)]"
@@ -571,6 +679,7 @@ export function CollectionTree() {
                   itemId: req.id,
                   itemName: req.name,
                   inFolder: folderId !== null,
+                  inCollection: colId !== STANDALONE_COLLECTION_ID,
                   canMoveUp: index > 0,
                   canMoveDown: index < siblingsCount - 1,
                 })
@@ -626,6 +735,15 @@ export function CollectionTree() {
               inFolder: isNested,
             })
           }
+          onMouseDown={(e) =>
+            beginPointerDrag(e, {
+              kind: "folder",
+              colId,
+              id: folder.id,
+              label: folder.name,
+              inFolder: isNested,
+            })
+          }
           onContextMenu={(e) =>
             openContextMenu(e, {
               kind: "folder",
@@ -633,13 +751,14 @@ export function CollectionTree() {
               itemId: folder.id,
               itemName: folder.name,
               inFolder: isNested,
+              inCollection: colId !== STANDALONE_COLLECTION_ID,
               canMoveUp: index > 0,
               canMoveDown: index < siblingsCount - 1,
             })
           }
-          className={`group relative flex select-none items-center justify-between gap-1 rounded-xl px-1.5 py-1 transition-colors duration-150 ${
+          className={`group relative flex touch-none select-none items-center justify-between gap-1 rounded-xl px-1.5 py-1 transition-colors duration-150 ${
             isDropInside
-              ? "bg-[var(--vz-primary-soft)] ring-1 ring-[var(--vz-primary-brand)]"
+              ? "bg-[var(--vz-primary-soft)] shadow-[inset_0_0_0_1.5px_var(--vz-primary-brand)]"
               : "hover:bg-[var(--vz-surface)]"
           } ${isDragging ? "opacity-40" : ""}`}
         >
@@ -761,6 +880,7 @@ export function CollectionTree() {
                     itemId: folder.id,
                     itemName: folder.name,
                     inFolder: isNested,
+                    inCollection: colId !== STANDALONE_COLLECTION_ID,
                     canMoveUp: index > 0,
                     canMoveDown: index < siblingsCount - 1,
                   })
@@ -812,6 +932,9 @@ export function CollectionTree() {
         onPointerDown={(e) =>
           beginPointerDrag(e, { kind: "collection", colId: col.id, id: col.id, label: col.name })
         }
+        onMouseDown={(e) =>
+          beginPointerDrag(e, { kind: "collection", colId: col.id, id: col.id, label: col.name })
+        }
         onContextMenu={(e) =>
           openContextMenu(e, {
             kind: "collection",
@@ -820,9 +943,9 @@ export function CollectionTree() {
             itemName: col.name,
           })
         }
-        className={`group relative flex select-none items-center justify-between gap-1 rounded-xl px-1.5 py-1 transition-colors ${
+        className={`group relative flex touch-none select-none items-center justify-between gap-1 rounded-xl px-1.5 py-1 transition-colors ${
           isDropInside
-            ? "bg-[var(--vz-primary-soft)] ring-1 ring-[var(--vz-primary-brand)]"
+            ? "bg-[var(--vz-primary-soft)] shadow-[inset_0_0_0_1.5px_var(--vz-primary-brand)]"
             : "hover:bg-[var(--vz-surface)]"
         } ${isDragging ? "opacity-40" : ""}`}
       >
@@ -975,7 +1098,7 @@ export function CollectionTree() {
               aria-label="Create new item"
               title="New Collection, Folder, or Request"
               onClick={() => {
-                openCreateModal(collections.length === 0 ? "collection" : "request");
+                openCreateModal(regularCollections.length === 0 ? "collection" : "request");
               }}
               className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--vz-primary-soft)] text-[var(--vz-primary)] transition-colors hover:bg-[var(--vz-primary)] hover:text-[var(--vz-on-primary)]"
             >
@@ -1006,9 +1129,33 @@ export function CollectionTree() {
           />
         </div>
 
+        {/* Pinned Out-of-Collection Drop Bar (always visible while dragging from a collection) */}
+        {activeDrag &&
+          (activeDrag.payload.kind === "request" || activeDrag.payload.kind === "folder") &&
+          activeDrag.payload.colId !== STANDALONE_COLLECTION_ID && (
+            <div
+              data-tree-kind="standalone-root"
+              data-tree-col={STANDALONE_COLLECTION_ID}
+              data-tree-id={STANDALONE_COLLECTION_ID}
+              className={`flex shrink-0 select-none items-center justify-center gap-1.5 rounded-xl border border-dashed px-2.5 py-2 text-[11px] font-semibold transition-colors ${
+                dropIndicator?.targetKind === "standalone-root"
+                  ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
+                  : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] text-[var(--vz-text-muted)]"
+              }`}
+            >
+              <FolderUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Drop here to move out of collection</span>
+            </div>
+          )}
+
         {/* Collection Tree */}
-        <div className="flex min-h-0 flex-1 select-none flex-col gap-2 overflow-y-auto overflow-x-hidden pr-2">
-          {collections.length === 0 ? (
+        <div
+          ref={treeContainerRef}
+          className="flex min-h-0 flex-1 select-none flex-col gap-2 overflow-y-auto overflow-x-hidden px-0.5 pr-2"
+        >
+          {regularCollections.length === 0 &&
+          (!standaloneCol ||
+            (standaloneCol.folders.length === 0 && standaloneCol.requests.length === 0)) ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] p-5 text-center">
               <p className="text-xs font-semibold text-[var(--vz-text-secondary)]">
                 No collections yet
@@ -1023,45 +1170,100 @@ export function CollectionTree() {
               </button>
             </div>
           ) : (
-            collections.map((col) => {
-              const isOpen = expandedCols.includes(col.id) || Boolean(q);
-              const rootReqs = col.requests.filter(reqMatches);
-              return (
-                <div key={col.id} className="flex flex-col gap-1">
-                  {renderCollectionHeader(col, isOpen)}
+            <>
+              {/* Standalone Requests & Folders (outside any collection) */}
+              {standaloneCol &&
+                (standaloneCol.folders.length > 0 || standaloneCol.requests.length > 0) && (
+                  <div className="flex flex-col gap-0.5">
+                    {standaloneCol.folders.map((f, i) =>
+                      renderFolder(f, STANDALONE_COLLECTION_ID, i, standaloneCol.folders.length, false),
+                    )}
+                    {standaloneCol.requests.filter(reqMatches).map((r, i) =>
+                      renderRequestRow(
+                        r,
+                        STANDALONE_COLLECTION_ID,
+                        null,
+                        i,
+                        standaloneCol.requests.length,
+                      ),
+                    )}
+                    {activeDrag &&
+                      activeDrag.payload.colId === STANDALONE_COLLECTION_ID &&
+                      activeDrag.payload.inFolder && (
+                        <div
+                          data-tree-kind="standalone-root"
+                          data-tree-col={STANDALONE_COLLECTION_ID}
+                          data-tree-id={STANDALONE_COLLECTION_ID}
+                          className={`mt-1 flex select-none items-center justify-center gap-1.5 rounded-xl border border-dashed px-2.5 py-2 text-[11px] font-semibold transition-colors ${
+                            dropIndicator?.targetKind === "standalone-root"
+                              ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
+                              : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] text-[var(--vz-text-muted)]"
+                          }`}
+                        >
+                          <FolderUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          <span>Drop to move out of folder</span>
+                        </div>
+                      )}
+                  </div>
+                )}
 
-                  {isOpen && (
-                    <div className="ml-3 flex flex-col gap-0.5 border-l border-[var(--vz-border-card)] pl-2">
-                      {col.folders.map((f, i) =>
-                        renderFolder(f, col.id, i, col.folders.length, false),
-                      )}
-                      {rootReqs.map((r, i) =>
-                        renderRequestRow(r, col.id, null, i, col.requests.length),
-                      )}
-                      {activeDrag &&
-                        activeDrag.payload.colId === col.id &&
-                        activeDrag.payload.inFolder && (
-                          <div
-                            data-tree-kind="collection-root"
-                            data-tree-col={col.id}
-                            data-tree-id={col.id}
-                            className={`mt-1 flex select-none items-center justify-center gap-1.5 rounded-xl border border-dashed px-2.5 py-2 text-[11px] font-semibold transition-colors ${
-                              dropIndicator?.targetKind === "collection-root" &&
-                              dropIndicator.targetId === col.id
-                                ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
-                                : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] text-[var(--vz-text-muted)]"
-                            }`}
-                          >
-                            <FolderUp className="h-3.5 w-3.5" strokeWidth={1.75} />
-                            <span>Drop to move out of folder</span>
-                          </div>
+              {regularCollections.map((col) => {
+                const isOpen = expandedCols.includes(col.id) || Boolean(q);
+                const rootReqs = col.requests.filter(reqMatches);
+                return (
+                  <div key={col.id} className="flex flex-col gap-1">
+                    {renderCollectionHeader(col, isOpen)}
+
+                    {isOpen && (
+                      <div className="ml-3 flex flex-col gap-0.5 border-l border-[var(--vz-border-card)] pl-2">
+                        {col.folders.map((f, i) =>
+                          renderFolder(f, col.id, i, col.folders.length, false),
                         )}
-                    </div>
-                  )}
-                </div>
-              );
-            })
+                        {rootReqs.map((r, i) =>
+                          renderRequestRow(r, col.id, null, i, col.requests.length),
+                        )}
+                        {activeDrag &&
+                          activeDrag.payload.colId === col.id &&
+                          activeDrag.payload.inFolder && (
+                            <div
+                              data-tree-kind="collection-root"
+                              data-tree-col={col.id}
+                              data-tree-id={col.id}
+                              className={`mt-1 flex select-none items-center justify-center gap-1.5 rounded-xl border border-dashed px-2.5 py-2 text-[11px] font-semibold transition-colors ${
+                                dropIndicator?.targetKind === "collection-root" &&
+                                dropIndicator.targetId === col.id
+                                  ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
+                                  : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] text-[var(--vz-text-muted)]"
+                              }`}
+                            >
+                              <FolderUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              <span>Drop to move out of folder</span>
+                            </div>
+                          )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </>
           )}
+          {activeDrag &&
+            (activeDrag.payload.kind === "request" || activeDrag.payload.kind === "folder") &&
+            activeDrag.payload.colId !== STANDALONE_COLLECTION_ID && (
+              <div
+                data-tree-kind="standalone-root"
+                data-tree-col={STANDALONE_COLLECTION_ID}
+                data-tree-id={STANDALONE_COLLECTION_ID}
+                className={`mt-1 flex select-none items-center justify-center gap-1.5 rounded-xl border border-dashed px-2.5 py-3 text-[11px] font-semibold transition-colors ${
+                  dropIndicator?.targetKind === "standalone-root"
+                    ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
+                    : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] text-[var(--vz-text-muted)]"
+                }`}
+              >
+                <FolderUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Drop here to move out of collection</span>
+              </div>
+            )}
         </div>
       </div>
 
@@ -1083,305 +1285,68 @@ export function CollectionTree() {
         </div>
       </div>
 
-      {/* Floating Drag Ghost Pill */}
-      {activeDrag && (
-        <div
-          style={{ left: `${activeDrag.x + 12}px`, top: `${activeDrag.y + 10}px` }}
-          className="vz-popover pointer-events-none fixed z-50 flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold text-[var(--vz-text-primary)]"
-        >
-          {activeDrag.payload.kind === "request" ? (
-            <span
-              className="rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold"
-              style={methodBadgeStyle(activeDrag.payload.badge)}
-            >
-              {activeDrag.payload.badge}
-            </span>
-          ) : (
-            <FolderIcon className="h-3.5 w-3.5 text-[var(--vz-primary-brand)]" strokeWidth={1.75} />
-          )}
-          <span className="max-w-[180px] truncate">{activeDrag.payload.label}</span>
-        </div>
-      )}
+      {/* Floating Drag Ghost Pill (portaled to body so scroll containers never clip it) */}
+      {activeDrag &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            style={{ left: `${activeDrag.x + 12}px`, top: `${activeDrag.y + 10}px` }}
+            className="vz-popover pointer-events-none fixed z-50 flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold text-[var(--vz-text-primary)]"
+          >
+            {activeDrag.payload.kind === "request" ? (
+              <span
+                className="rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold"
+                style={methodBadgeStyle(activeDrag.payload.badge)}
+              >
+                {activeDrag.payload.badge}
+              </span>
+            ) : (
+              <FolderIcon
+                className="h-3.5 w-3.5 text-[var(--vz-primary-brand)]"
+                strokeWidth={1.75}
+              />
+            )}
+            <span className="max-w-[180px] truncate">{activeDrag.payload.label}</span>
+          </div>,
+          document.body,
+        )}
 
       {/* Floating Context / Overflow Action Menu */}
       {menu && (
-        <div
-          role="menu"
-          aria-label="Tree item actions"
-          style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
-          onClick={(e) => e.stopPropagation()}
-          className="vz-popover fixed z-50 flex w-48 flex-col gap-0.5 rounded-2xl p-1.5 text-xs font-semibold"
-        >
-          {menu.kind === "collection" && (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() =>
-                  startRename({ kind: "collection", colId: menu.colId, id: menu.itemId }, menu.itemName)
-                }
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <Pencil className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
-                Rename Collection
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const targetColId = menu.colId;
-                  setMenu(null);
-                  openCreateModal("folder", targetColId, "");
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <FolderPlus className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
-                New Folder
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  createRequestInCollection(menu.colId, null, "http");
-                  setMenu(null);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <FilePlus2 className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
-                New Request
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  duplicateCollection(menu.colId);
-                  setMenu(null);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <Copy className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
-                Duplicate Collection
-              </button>
-              <div className="my-1 border-t border-[var(--vz-border-card)]" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const targetColId = menu.colId;
-                  const targetName = menu.itemName;
-                  setMenu(null);
-                  confirmDeleteCollection(targetColId, targetName);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-danger-fg)] hover:bg-[var(--vz-danger-bg)]"
-              >
-                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Delete Collection
-              </button>
-            </>
-          )}
-
-          {menu.kind === "folder" && (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() =>
-                  startRename({ kind: "folder", colId: menu.colId, id: menu.itemId }, menu.itemName)
-                }
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <Pencil className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
-                Rename Folder
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  createRequestInCollection(menu.colId, menu.itemId, "http");
-                  setMenu(null);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <FilePlus2 className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
-                New Request
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const targetColId = menu.colId;
-                  const targetFolderId = menu.itemId;
-                  setMenu(null);
-                  openCreateModal("folder", targetColId, targetFolderId);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <FolderPlus className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
-                New Subfolder
-              </button>
-              <div className="my-1 border-t border-[var(--vz-border-card)]" />
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!menu.canMoveUp}
-                onClick={() => {
-                  moveFolderStep(menu.colId, menu.itemId, "up");
-                  setMenu(null);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)] disabled:opacity-40"
-              >
-                <ArrowUp className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
-                Move Up
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!menu.canMoveDown}
-                onClick={() => {
-                  moveFolderStep(menu.colId, menu.itemId, "down");
-                  setMenu(null);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)] disabled:opacity-40"
-              >
-                <ArrowDown
-                  className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]"
-                  strokeWidth={1.75}
-                />
-                Move Down
-              </button>
-              {menu.inFolder && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    reorderFolder(menu.colId, menu.itemId, null, "inside");
-                    setMenu(null);
-                  }}
-                  className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-                >
-                  <FolderUp className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
-                  Move Out of Folder
-                </button>
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  duplicateFolder(menu.colId, menu.itemId);
-                  setMenu(null);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <Copy className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
-                Duplicate Folder
-              </button>
-              <div className="my-1 border-t border-[var(--vz-border-card)]" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const targetColId = menu.colId;
-                  const targetId = menu.itemId;
-                  const targetName = menu.itemName;
-                  setMenu(null);
-                  confirmDeleteFolder(targetColId, targetId, targetName);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-danger-fg)] hover:bg-[var(--vz-danger-bg)]"
-              >
-                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Delete Folder
-              </button>
-            </>
-          )}
-
-          {menu.kind === "request" && (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() =>
-                  startRename({ kind: "request", colId: menu.colId, id: menu.itemId }, menu.itemName)
-                }
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <Pencil className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
-                Rename Request
-              </button>
-              <div className="my-1 border-t border-[var(--vz-border-card)]" />
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!menu.canMoveUp}
-                onClick={() => {
-                  moveRequestStep(menu.colId, menu.itemId, "up");
-                  setMenu(null);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)] disabled:opacity-40"
-              >
-                <ArrowUp className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
-                Move Up
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!menu.canMoveDown}
-                onClick={() => {
-                  moveRequestStep(menu.colId, menu.itemId, "down");
-                  setMenu(null);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)] disabled:opacity-40"
-              >
-                <ArrowDown
-                  className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]"
-                  strokeWidth={1.75}
-                />
-                Move Down
-              </button>
-              {menu.inFolder && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    moveRequestToFolder(menu.colId, menu.itemId, null);
-                    setMenu(null);
-                  }}
-                  className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-                >
-                  <FolderUp className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
-                  Move Out of Folder
-                </button>
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  duplicateRequest(menu.colId, menu.itemId);
-                  setMenu(null);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-              >
-                <Copy className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
-                Duplicate Request
-              </button>
-              <div className="my-1 border-t border-[var(--vz-border-card)]" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const targetColId = menu.colId;
-                  const targetId = menu.itemId;
-                  const targetName = menu.itemName;
-                  setMenu(null);
-                  confirmDeleteRequest(targetColId, targetId, targetName);
-                }}
-                className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[var(--vz-danger-fg)] hover:bg-[var(--vz-danger-bg)]"
-              >
-                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Delete Request
-              </button>
-            </>
-          )}
-        </div>
+        <TreeContextMenu
+          menu={menu}
+          otherCollections={regularCollections
+            .filter((c) => c.id !== menu.colId)
+            .map((c) => ({ id: c.id, name: c.name }))}
+          onClose={() => setMenu(null)}
+          onStartRename={startRename}
+          onOpenCreate={openCreateModal}
+          onCreateRequest={(colId, folderId) => createRequestInCollection(colId, folderId, "http")}
+          onDuplicateCollection={duplicateCollection}
+          onDeleteCollection={confirmDeleteCollection}
+          onMoveFolderStep={moveFolderStep}
+          onMoveFolderOut={(colId, folderId) => reorderFolder(colId, folderId, null, "inside")}
+          onMoveFolderOutOfCollection={(colId, folderId, name) => {
+            moveFolderToStandalone(colId, folderId);
+            showToast(`Moved "${name}" out of collection`, "success");
+          }}
+          onMoveFolderToCollection={(colId, folderId, targetColId) =>
+            moveFolderBetweenCollections(colId, folderId, targetColId, null, "inside")
+          }
+          onDuplicateFolder={duplicateFolder}
+          onDeleteFolder={confirmDeleteFolder}
+          onMoveRequestStep={moveRequestStep}
+          onMoveRequestOut={(colId, reqId) => moveRequestToFolder(colId, reqId, null)}
+          onMoveRequestOutOfCollection={(colId, reqId, name) => {
+            moveRequestToStandalone(colId, reqId);
+            showToast(`Moved "${name}" out of collection`, "success");
+          }}
+          onMoveRequestToCollection={(colId, reqId, targetColId) =>
+            moveRequestBetweenCollections(colId, reqId, targetColId, null)
+          }
+          onDuplicateRequest={duplicateRequest}
+          onDeleteRequest={confirmDeleteRequest}
+        />
       )}
 
       <CreateItemModal

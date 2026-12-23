@@ -1,4 +1,3 @@
-pub mod ai;
 pub mod codegen;
 pub mod firebase;
 pub mod gitfolder;

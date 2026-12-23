@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { normalizeRequestItem } from "../lib/tauri";
+import { STANDALONE_COLLECTION_ID } from "../store/defaults";
 import { useWorkbenchStore } from "../store/useWorkbenchStore";
 
 const initialState = useWorkbenchStore.getState();
@@ -316,5 +317,149 @@ describe("useWorkbenchStore", () => {
     expect(
       useWorkbenchStore.getState().environments[0].variables.find((v) => v.key === "refresh_token"),
     ).toBeUndefined();
+  });
+
+  it("moves requests and folders across collections and updates open tab references", () => {
+    const colA = useWorkbenchStore.getState().createCollection("Collection A");
+    const colB = useWorkbenchStore.getState().createCollection("Collection B");
+    useWorkbenchStore.getState().createFolder(colA.id, "Auth");
+    const fldA = useWorkbenchStore.getState().collections[0].folders[0].id;
+    const req = useWorkbenchStore.getState().createRequestInCollection(colA.id, fldA, "http");
+
+    // Move request from Col A / Auth -> Col B root
+    useWorkbenchStore.getState().moveRequestBetweenCollections(colA.id, req.id, colB.id, null);
+    const afterReqMove = useWorkbenchStore.getState();
+    expect(afterReqMove.collections[0].folders[0].requests).toHaveLength(0);
+    expect(afterReqMove.collections[1].requests.map((r) => r.id)).toEqual([req.id]);
+    const tab = afterReqMove.tabs.find((t) => t.entityId === req.id);
+    expect(tab?.collectionId).toBe(colB.id);
+    expect(tab?.folderId).toBeNull();
+
+    // Move folder from Col A -> Col B
+    useWorkbenchStore.getState().moveFolderBetweenCollections(colA.id, fldA, colB.id, null, "inside");
+    const afterFldMove = useWorkbenchStore.getState();
+    expect(afterFldMove.collections[0].folders).toHaveLength(0);
+    expect(afterFldMove.collections[1].folders.map((f) => f.id)).toEqual([fldA]);
+  });
+
+  it("updates open tab collectionId when moving a folder across collections", () => {
+    const colA = useWorkbenchStore.getState().createCollection("Col A");
+    const colB = useWorkbenchStore.getState().createCollection("Col B");
+    useWorkbenchStore.getState().createFolder(colA.id, "Parent");
+    const parentId = useWorkbenchStore.getState().collections[0].folders[0].id;
+    useWorkbenchStore.getState().createFolder(colA.id, "Child", parentId);
+    const childId = useWorkbenchStore.getState().collections[0].folders[0].folders[0].id;
+    const nestedReq = useWorkbenchStore.getState().createRequestInCollection(colA.id, childId, "http");
+
+    useWorkbenchStore.getState().moveFolderBetweenCollections(colA.id, parentId, colB.id, null, "inside");
+    const tab = useWorkbenchStore.getState().tabs.find((t) => t.entityId === nestedReq.id);
+    expect(tab?.collectionId).toBe(colB.id);
+    expect(tab?.folderId).toBe(childId);
+  });
+
+  it("destroys open tabs and cached responses when deleting request, folder, or collection", () => {
+    const sampleResponse = {
+      status: 200,
+      statusText: "OK",
+      headers: [],
+      cookies: [],
+      body: '{"ok":true}',
+      isBinary: false,
+      sizeBytes: 11,
+      timing: { dnsMs: 1, tcpMs: 1, tlsMs: 1, ttfbMs: 5, downloadMs: 1, totalMs: 9 },
+      tests: [],
+      consoleLogs: [],
+      visualizerHtml: null,
+      error: null,
+    };
+
+    const colA = useWorkbenchStore.getState().createCollection("Col A");
+    const colB = useWorkbenchStore.getState().createCollection("Col B");
+    useWorkbenchStore.getState().createFolder(colA.id, "Auth");
+    const authId = useWorkbenchStore.getState().collections[0].folders[0].id;
+    useWorkbenchStore.getState().createFolder(colA.id, "OAuth", authId);
+    const oauthId = useWorkbenchStore.getState().collections[0].folders[0].folders[0].id;
+
+    const reqRootA = useWorkbenchStore.getState().createRequestInCollection(colA.id, null, "http", "Root A");
+    const reqAuth = useWorkbenchStore.getState().createRequestInCollection(colA.id, authId, "http", "Login");
+    const reqOAuth = useWorkbenchStore.getState().createRequestInCollection(colA.id, oauthId, "http", "Token");
+    const reqB = useWorkbenchStore.getState().createRequestInCollection(colB.id, null, "http", "Other B");
+
+    const tabByReq = (id: string) => useWorkbenchStore.getState().tabs.find((t) => t.entityId === id)!;
+    for (const r of [reqRootA, reqAuth, reqOAuth, reqB]) {
+      useWorkbenchStore.getState().setTabResponse(tabByReq(r.id).id, sampleResponse);
+    }
+    const authTabId = tabByReq(reqAuth.id).id;
+    const oauthTabId = tabByReq(reqOAuth.id).id;
+    const rootATabId = tabByReq(reqRootA.id).id;
+    const bTabId = tabByReq(reqB.id).id;
+
+    // 1. Delete single open request -> tab & response removed
+    useWorkbenchStore.getState().setActiveTab(rootATabId);
+    useWorkbenchStore.getState().deleteRequestFromCollection(colA.id, reqRootA.id);
+    expect(useWorkbenchStore.getState().tabs.some((t) => t.id === rootATabId)).toBe(false);
+    expect(useWorkbenchStore.getState().responsesByTab[rootATabId]).toBeUndefined();
+    expect(useWorkbenchStore.getState().activeTabId).not.toBe(rootATabId);
+
+    // 2. Delete folder -> closes Auth AND nested OAuth tabs + responses
+    useWorkbenchStore.getState().setActiveTab(oauthTabId);
+    useWorkbenchStore.getState().deleteFolder(colA.id, authId);
+    expect(useWorkbenchStore.getState().tabs.some((t) => t.id === authTabId)).toBe(false);
+    expect(useWorkbenchStore.getState().tabs.some((t) => t.id === oauthTabId)).toBe(false);
+    expect(useWorkbenchStore.getState().responsesByTab[authTabId]).toBeUndefined();
+    expect(useWorkbenchStore.getState().responsesByTab[oauthTabId]).toBeUndefined();
+    expect(useWorkbenchStore.getState().activeTabId).toBe(bTabId);
+
+    // 3. Delete collection -> closes all remaining tabs belonging to Col B
+    useWorkbenchStore.getState().deleteCollection(colB.id);
+    expect(useWorkbenchStore.getState().tabs).toHaveLength(0);
+    expect(useWorkbenchStore.getState().activeTabId).toBeNull();
+    expect(useWorkbenchStore.getState().responsesByTab[bTabId]).toBeUndefined();
+  });
+
+  it("updates open tab folderId when reordering a request between folder and root", () => {
+    const col = useWorkbenchStore.getState().createCollection("Order Col");
+    useWorkbenchStore.getState().createFolder(col.id, "Folder");
+    const fldId = useWorkbenchStore.getState().collections[0].folders[0].id;
+    const rootReq = useWorkbenchStore.getState().createRequestInCollection(col.id, null, "http", "Root");
+    const fldReq = useWorkbenchStore.getState().createRequestInCollection(col.id, fldId, "http", "Nested");
+
+    useWorkbenchStore.getState().reorderRequest(col.id, fldReq.id, rootReq.id, "after");
+    const tab = useWorkbenchStore.getState().tabs.find((t) => t.entityId === fldReq.id);
+    expect(tab?.folderId).toBeNull();
+  });
+
+  it("moves requests and folders out of a collection to standalone root and cleans up when emptied", () => {
+    const col = useWorkbenchStore.getState().createCollection("Fingerprint");
+    useWorkbenchStore.getState().createFolder(col.id, "Auth");
+    const authId = useWorkbenchStore.getState().collections[0].folders[0].id;
+    const req = useWorkbenchStore.getState().createRequestInCollection(col.id, authId, "http", "Login");
+
+    // Move request out of collection -> standalone root
+    useWorkbenchStore.getState().moveRequestToStandalone(col.id, req.id);
+    const afterReq = useWorkbenchStore.getState();
+    const standalone = afterReq.collections.find((c) => c.id === STANDALONE_COLLECTION_ID);
+    expect(standalone?.requests.map((r) => r.id)).toEqual([req.id]);
+    expect(afterReq.collections.find((c) => c.id === col.id)?.folders[0].requests).toHaveLength(0);
+    const tab = afterReq.tabs.find((t) => t.entityId === req.id);
+    expect(tab?.collectionId).toBe(STANDALONE_COLLECTION_ID);
+    expect(tab?.folderId).toBeNull();
+
+    // Move folder out of collection -> standalone root
+    useWorkbenchStore.getState().moveFolderToStandalone(col.id, authId);
+    const afterFld = useWorkbenchStore.getState();
+    const standalone2 = afterFld.collections.find((c) => c.id === STANDALONE_COLLECTION_ID);
+    expect(standalone2?.folders.map((f) => f.id)).toEqual([authId]);
+    expect(afterFld.collections.find((c) => c.id === col.id)?.folders).toHaveLength(0);
+
+    // Move request back into collection and delete standalone folder -> empty standalone auto-cleans
+    useWorkbenchStore.getState().moveRequestBetweenCollections(STANDALONE_COLLECTION_ID, req.id, col.id, null);
+    useWorkbenchStore.getState().deleteFolder(STANDALONE_COLLECTION_ID, authId);
+    expect(
+      useWorkbenchStore.getState().collections.some((c) => c.id === STANDALONE_COLLECTION_ID),
+    ).toBe(false);
+    expect(
+      useWorkbenchStore.getState().collections.find((c) => c.id === col.id)?.requests.map((r) => r.id),
+    ).toEqual([req.id]);
   });
 });

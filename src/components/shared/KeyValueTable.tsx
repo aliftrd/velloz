@@ -139,7 +139,7 @@ export function KeyValueTable({
           value={bulkText}
           onChange={(e) => setBulkText(e.target.value)}
           placeholder="Content-Type: application/json&#10;//Disabled-Header: value"
-          className="min-h-32 w-full rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+          className="min-h-32 w-full rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
         />
       ) : (
         <div className="overflow-visible rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)]">

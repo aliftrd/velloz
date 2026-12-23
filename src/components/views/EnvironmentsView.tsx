@@ -2,18 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import {
   Check,
   Copy,
+  Eye,
+  EyeOff,
   FileCode,
   Globe,
   GripVertical,
   Layers,
-  Lock,
   Pencil,
   Plus,
   Share,
   Trash2,
-  Unlock,
   Upload,
 } from "lucide-react";
+import { reorderArray, usePointerReorder } from "../../hooks/usePointerReorder";
 import { exportEnvironmentPostman } from "../../lib/tauri";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type { EnvVariable, Environment } from "../../types/velloz";
@@ -128,6 +129,11 @@ export function EnvironmentsView() {
       updateEnvironment({ ...selectedEnv, variables: nextVars });
     }
   };
+
+  const { dragState, startDrag } = usePointerReorder({
+    dataAttr: "data-env-var-index",
+    onReorder: (from, to) => commitVariables(reorderArray(variables, from, to)),
+  });
 
   const addVariableRow = () => {
     commitVariables([
@@ -529,80 +535,131 @@ export function EnvironmentsView() {
               <textarea
                 value={bulkText}
                 onChange={(e) => setBulkText(e.target.value)}
-                className="min-h-0 flex-1 resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2.5 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+                className="min-h-0 flex-1 resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2.5 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
               />
             </div>
           ) : (
-            <div className="min-h-0 flex-1 overflow-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--vz-border-card)] text-[var(--vz-text-muted)]">
-                    <th className="w-8 px-2 py-3" />
-                    <th className="w-16 px-2 py-3 font-semibold">Enabled</th>
-                    <th className="min-w-[160px] px-3 py-3 font-semibold">Variable</th>
-                    <th className="min-w-[200px] px-3 py-3 font-semibold">Initial Value (Shared)</th>
-                    <th className="min-w-[200px] px-3 py-3 font-semibold">Current Value (Local)</th>
-                    <th className="w-16 px-2 py-3 text-center font-semibold">Secret</th>
-                    <th className="w-16 px-2 py-3 text-right font-semibold">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--vz-border-card)]">
-                  {variables.map((v) => {
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)]">
+              {/* Table Header */}
+              <div className="grid shrink-0 grid-cols-[32px_28px_minmax(130px,0.9fr)_minmax(180px,1.7fr)_minmax(180px,1.7fr)_72px] items-center gap-2 border-b border-[var(--vz-border-card)] bg-[var(--vz-surface)]/70 px-2.5 py-2 text-[11px] font-semibold text-[var(--vz-text-muted)]">
+                <span />
+                <span />
+                <span>Variable</span>
+                <span>Initial Value (Shared)</span>
+                <span>Current Value (Local)</span>
+                <span className="text-right pr-1">Actions</span>
+              </div>
+
+              {/* Scrollable Rows */}
+              <div className="min-h-0 flex-1 divide-y divide-[var(--vz-border-card)] overflow-y-auto">
+                {variables.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+                    <p className="text-xs font-semibold text-[var(--vz-text-secondary)]">
+                      No variables defined yet
+                    </p>
+                    <p className="text-[11px] text-[var(--vz-text-muted)]">
+                      Add variables to reuse values like <code className="font-mono text-[var(--vz-primary)]">{"{{baseUrl}}"}</code> or <code className="font-mono text-[var(--vz-primary)]">{"{{token}}"}</code>.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={addVariableRow}
+                      className="vz-btn-pill mt-1 inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+                    >
+                      <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      Add Variable
+                    </button>
+                  </div>
+                ) : (
+                  variables.map((v, idx) => {
                     const isSecret = Boolean(v.secret);
+                    const isDragging = dragState?.from === idx;
+                    const isDropOver =
+                      dragState !== null && dragState.over === idx && dragState.from !== idx;
                     return (
-                      <tr key={v.id} className="transition-colors hover:bg-[var(--vz-surface-subtle)]">
-                        <td className="px-2 py-2.5 text-[var(--vz-text-muted)]">
-                          <GripVertical className="h-4 w-4 cursor-grab" strokeWidth={1.75} />
-                        </td>
-                        <td className="px-2 py-2.5">
+                      <div
+                        key={v.id}
+                        data-env-var-index={idx}
+                        style={
+                          isDropOver
+                            ? {
+                                backgroundColor: "var(--vz-primary-soft)",
+                                ...(dragState!.position === "before"
+                                  ? { borderTop: "2px solid var(--vz-primary-brand)" }
+                                  : { borderBottom: "2px solid var(--vz-primary-brand)" }),
+                              }
+                            : undefined
+                        }
+                        className={`grid grid-cols-[32px_28px_minmax(130px,0.9fr)_minmax(180px,1.7fr)_minmax(180px,1.7fr)_72px] items-center gap-2 px-2.5 py-1.5 transition-colors hover:bg-[var(--vz-surface)]/50 ${
+                          isDragging ? "opacity-45" : ""
+                        } ${!v.enabled ? "opacity-55" : ""}`}
+                      >
+                        <div
+                          onPointerDown={(e) => startDrag(idx, e)}
+                          onMouseDown={(e) => startDrag(idx, e)}
+                          className="flex cursor-grab touch-none select-none items-center justify-center active:cursor-grabbing"
+                        >
+                          <button
+                            type="button"
+                            aria-label={`Drag to reorder ${v.key || "variable"}`}
+                            title="Drag to reorder"
+                            className="inline-flex h-7 w-7 cursor-grab items-center justify-center rounded-lg text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface)] active:cursor-grabbing"
+                          >
+                            <GripVertical className="pointer-events-none h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-center">
                           <input
                             type="checkbox"
+                            aria-label={`Enable ${v.key || "variable"}`}
                             checked={v.enabled}
                             onChange={(e) => patchVar(v.id, { enabled: e.target.checked })}
                             className="h-4 w-4 rounded accent-[var(--vz-primary)]"
                           />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            value={v.key}
-                            onChange={(e) => patchVar(v.id, { key: e.target.value })}
-                            className="h-9 w-full rounded-xl border border-transparent px-2.5 font-mono text-xs font-semibold outline-none focus:border-[var(--vz-primary-brand)]"
-                            style={
-                              isSecret
-                                ? {
-                                    backgroundColor: "var(--vz-warning-bg)",
-                                    color: "var(--vz-warning-fg)",
-                                  }
-                                : {
-                                    backgroundColor: "var(--vz-primary-soft)",
-                                    color: "var(--vz-primary)",
-                                  }
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            type={isSecret ? "password" : "text"}
-                            value={v.initialValue}
-                            onChange={(e) => patchVar(v.id, { initialValue: e.target.value })}
-                            className="h-9 w-full rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
-                          />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            type={isSecret ? "password" : "text"}
-                            value={v.currentValue}
-                            onChange={(e) => patchVar(v.id, { currentValue: e.target.value })}
-                            className="h-9 w-full rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
-                          />
-                        </td>
-                        <td className="px-2 py-2.5 text-center">
+                        </div>
+
+                        <input
+                          value={v.key}
+                          onChange={(e) => patchVar(v.id, { key: e.target.value })}
+                          placeholder="KEY"
+                          className="h-8 w-full min-w-0 rounded-lg border border-transparent px-2.5 font-mono text-xs font-semibold outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
+                          style={
+                            isSecret
+                              ? {
+                                  backgroundColor: "var(--vz-warning-bg)",
+                                  color: "var(--vz-warning-fg)",
+                                }
+                              : {
+                                  backgroundColor: "var(--vz-primary-soft)",
+                                  color: "var(--vz-primary)",
+                                }
+                          }
+                        />
+
+                        <input
+                          type={isSecret ? "password" : "text"}
+                          value={v.initialValue}
+                          onChange={(e) => patchVar(v.id, { initialValue: e.target.value })}
+                          placeholder="Shared value"
+                          className="h-8 w-full min-w-0 rounded-lg border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] placeholder:text-[var(--vz-text-muted)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
+                        />
+
+                        <input
+                          type={isSecret ? "password" : "text"}
+                          value={v.currentValue}
+                          onChange={(e) => patchVar(v.id, { currentValue: e.target.value })}
+                          placeholder="Local override"
+                          className="h-8 w-full min-w-0 rounded-lg border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] placeholder:text-[var(--vz-text-muted)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
+                        />
+
+                        <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
                             aria-label={`Toggle secret for ${v.key}`}
                             aria-pressed={isSecret}
+                            title={isSecret ? "Secret (masked) — click to unmark" : "Mark as secret"}
                             onClick={() => patchVar(v.id, { secret: !isSecret })}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl transition-colors"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors"
                             style={
                               isSecret
                                 ? {
@@ -613,27 +670,26 @@ export function EnvironmentsView() {
                             }
                           >
                             {isSecret ? (
-                              <Lock className="h-4 w-4" strokeWidth={1.75} />
+                              <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} />
                             ) : (
-                              <Unlock className="h-4 w-4" strokeWidth={1.75} />
+                              <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
                             )}
                           </button>
-                        </td>
-                        <td className="px-2 py-2.5 text-right">
                           <button
                             type="button"
                             aria-label={`Delete ${v.key}`}
+                            title="Delete variable"
                             onClick={() => deleteVar(v)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-muted)] transition-colors hover:bg-[var(--vz-danger-bg)] hover:text-[var(--vz-danger-fg)]"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--vz-text-muted)] transition-colors hover:bg-[var(--vz-danger-bg)] hover:text-[var(--vz-danger-fg)]"
                           >
-                            <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
-                        </td>
-                      </tr>
+                        </div>
+                      </div>
                     );
-                  })}
-                </tbody>
-              </table>
+                  })
+                )}
+              </div>
             </div>
           )}
         </div>

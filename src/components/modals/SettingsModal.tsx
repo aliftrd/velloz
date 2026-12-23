@@ -236,12 +236,12 @@ export function SettingsModal() {
               {section === "shortcuts" && (
                 <div className="flex flex-col gap-2">
                   {[
-                    ["Send Active Request", "⌘↵ / Ctrl+Enter"],
-                    ["Save Request to Collection", "⌘S / Ctrl+S"],
-                    ["Open Command Palette", "⌘K / Ctrl+K"],
-                    ["Switch / Quick-Edit Environment", "⌘E / Ctrl+E"],
-                    ["New HTTP Tab", "⌘T / ⌘N"],
-                    ["Import Dialog", "⌘I / Ctrl+I"],
+                    ["Send Active Request", "CMD + Enter / Ctrl+Enter"],
+                    ["Save Request or Environment", "CMD + S / Ctrl+S"],
+                    ["Open Command Palette", "CMD + K / Ctrl+K"],
+                    ["Switch / Quick-Edit Environment", "CMD + E / Ctrl+E"],
+                    ["New HTTP Tab", "CMD + T / CMD + N"],
+                    ["Import Dialog", "CMD + I / Ctrl+I"],
                   ].map(([label, keys]) => (
                     <div
                       key={label}

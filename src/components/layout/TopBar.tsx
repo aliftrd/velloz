@@ -324,7 +324,7 @@ export function TopBar() {
         <button
           type="button"
           onClick={() => setEnvModalOpen(true)}
-          title="Switch or Quick-Edit Active Environment (⌘E)"
+          title="Switch or Quick-Edit Active Environment (CMD + E)"
           className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--vz-border-subtle)] px-3 text-xs font-semibold transition-colors duration-150"
           style={
             activeEnv

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
+import { STANDALONE_COLLECTION_ID } from "../store/defaults";
 import { useWorkbenchStore } from "../store/useWorkbenchStore";
 
 const initialState = useWorkbenchStore.getState();
@@ -486,5 +487,104 @@ describe("App — Velloz Stitch Workbench Integration", () => {
     fireEvent.keyDown(window, { key: "s", metaKey: true });
     expect(useWorkbenchStore.getState().environments[0].name).toBe("Dev Renamed");
     expect(useWorkbenchStore.getState().tabs[0].dirty).toBe(true);
+  });
+
+  it("reorders environment variables via drag handle in EnvironmentsView", () => {
+    render(<App />);
+    act(() => {
+      useWorkbenchStore.getState().addEnvironment({
+        id: "env-sort",
+        workspaceId: useWorkbenchStore.getState().activeWorkspaceId,
+        name: "Sortable",
+        revision: 1,
+        variables: [
+          { id: "v1", key: "firstVar", initialValue: "1", currentValue: "1", enabled: true },
+          { id: "v2", key: "secondVar", initialValue: "2", currentValue: "2", enabled: true },
+          { id: "v3", key: "thirdVar", initialValue: "3", currentValue: "3", enabled: true },
+        ],
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Environments" }));
+    const rows = document.querySelectorAll<HTMLElement>("[data-env-var-index]");
+    expect(rows).toHaveLength(3);
+    rows[0].getBoundingClientRect = () =>
+      ({ top: 100, bottom: 140, left: 0, right: 500, width: 500, height: 40, x: 0, y: 100, toJSON: () => ({}) }) as DOMRect;
+    rows[1].getBoundingClientRect = () =>
+      ({ top: 140, bottom: 180, left: 0, right: 500, width: 500, height: 40, x: 0, y: 140, toJSON: () => ({}) }) as DOMRect;
+    rows[2].getBoundingClientRect = () =>
+      ({ top: 180, bottom: 220, left: 0, right: 500, width: 500, height: 40, x: 0, y: 180, toJSON: () => ({}) }) as DOMRect;
+
+    const handle = screen.getByRole("button", { name: "Drag to reorder firstVar" });
+    fireEvent.mouseDown(handle, { button: 0, clientY: 120 });
+    fireEvent.mouseMove(window, { clientY: 200 });
+    fireEvent.mouseUp(window);
+
+    expect(useWorkbenchStore.getState().environments[0].variables.map((v) => v.key)).toEqual([
+      "secondVar",
+      "thirdVar",
+      "firstVar",
+    ]);
+  });
+
+  it("drags a request out of a collection to standalone sidebar root and supports Move Out of Collection menu", () => {
+    render(<App />);
+    const sidebar = screen.getByRole("complementary", { name: "Collections Explorer" });
+    const col = useWorkbenchStore.getState().createCollection("Fingerprint");
+    act(() => {
+      useWorkbenchStore.getState().createFolder(col.id, "Auth");
+    });
+    const authId = useWorkbenchStore.getState().collections[0].folders[0].id;
+    let req1Id = "";
+    let req2Id = "";
+    act(() => {
+      req1Id = useWorkbenchStore.getState().createRequestInCollection(col.id, authId, "http", "Login").id;
+      req2Id = useWorkbenchStore.getState().createRequestInCollection(col.id, null, "http", "Health").id;
+    });
+
+    // 1. Move Login out of collection via drag onto pinned standalone drop bar
+    const origElementsFromPoint = document.elementsFromPoint;
+    const req1Row = sidebar.querySelector<HTMLElement>(`[data-tree-kind="request"][data-tree-id="${req1Id}"]`)!;
+    expect(req1Row).toBeTruthy();
+
+    fireEvent.mouseDown(req1Row, { button: 0, clientX: 80, clientY: 160 });
+    // Start drag (> 5px) so pinned drop bar mounts
+    document.elementsFromPoint = () => [];
+    fireEvent.mouseMove(window, { clientX: 80, clientY: 140 });
+
+    const pinnedDropBar = sidebar.querySelector<HTMLElement>('[data-tree-kind="standalone-root"]')!;
+    expect(pinnedDropBar).toBeTruthy();
+    document.elementsFromPoint = () => [pinnedDropBar];
+    fireEvent.mouseMove(window, { clientX: 80, clientY: 90 });
+    fireEvent.mouseUp(window);
+    document.elementsFromPoint = origElementsFromPoint;
+
+    const standaloneAfterDrag = useWorkbenchStore
+      .getState()
+      .collections.find((c) => c.id === STANDALONE_COLLECTION_ID);
+    expect(standaloneAfterDrag?.requests.map((r) => r.id)).toEqual([req1Id]);
+    expect(
+      useWorkbenchStore.getState().collections.find((c) => c.id === col.id)?.folders[0].requests,
+    ).toHaveLength(0);
+
+    // 2. Move Health out of collection via context menu "Move Out of Collection"
+    fireEvent.click(within(sidebar).getByRole("button", { name: "More actions for Health" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move Out of Collection" }));
+    const standaloneAfterMenu = useWorkbenchStore
+      .getState()
+      .collections.find((c) => c.id === STANDALONE_COLLECTION_ID);
+    expect(standaloneAfterMenu?.requests.map((r) => r.id)).toEqual([req1Id, req2Id]);
+
+    // 3. Delete standalone Login -> removes from sidebar AND destroys its open workbench tab
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Delete Login" }));
+    const dlg = screen.getByRole("alertdialog");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Delete" }));
+    expect(useWorkbenchStore.getState().tabs.some((t) => t.entityId === req1Id)).toBe(false);
+    expect(
+      useWorkbenchStore
+        .getState()
+        .collections.find((c) => c.id === STANDALONE_COLLECTION_ID)
+        ?.requests.map((r) => r.id),
+    ).toEqual([req2Id]);
   });
 });

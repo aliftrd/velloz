@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { applyTheme, type ThemeMode } from "../lib/theme";
+import { backfillRequestParams, buildUrlWithParams, syncParamsFromUrl } from "../lib/urlParams";
 import {
   clearHistory as tauriClearHistory,
   createWorkspace as tauriCreateWorkspace,
@@ -22,14 +23,11 @@ import {
 import {
   DYNAMIC_VAR_SUGGESTIONS,
   type Collection,
-  type ConsoleLogEntry,
   type CookieItem,
   type EnvVariable,
   type Environment,
   type Folder,
   type HistoryEntry,
-  type HttpMethod,
-  type HttpResponse,
   type RequestItem,
   type ResponseLayout,
   type SidebarView,
@@ -38,541 +36,67 @@ import {
   type WorkbenchTab,
   type Workspace,
 } from "../types/velloz";
+import {
+  DEFAULT_SETTINGS,
+  SESSION_STORAGE_KEY,
+  STANDALONE_COLLECTION_ID,
+  isStandaloneCollection,
+  uid,
+} from "./defaults";
+import {
+  appendRequestToFolder,
+  cloneFolderTree,
+  cloneRequestItem,
+  collectFolderIds,
+  collectFolderRequestIds,
+  duplicateFolderInTree,
+  duplicateRequestInFolders,
+  extractFolderFromTree,
+  extractRequestFromFolders,
+  findFolderById,
+  findRequestParentFolderId,
+  folderContainsId,
+  insertFolderRelative,
+  insertRequestRelativeInFolders,
+  insertSubfolderInFolders,
+  moveFolderStepInTree,
+  moveRequestStepInFolders,
+  removeFolderFromTree,
+  removeRequestFromFolders,
+  renameFolderInTree,
+  renameRequestInFolders,
+  upsertRequestInFolders,
+} from "./treeHelpers";
+import type { WorkbenchState, WorkspaceDefaults } from "./types";
 
-interface ConfirmDialogConfig {
-  title: string;
-  message: string;
-  confirmLabel?: string;
-  onConfirm: () => void;
-  secondaryLabel?: string;
-  onSecondary?: () => void;
-}
-
-export interface ToastItem {
-  id: string;
-  message: string;
-  variant?: "success" | "info" | "error";
-}
-
-interface WorkspaceDefaults {
-  timeoutMs: number;
-  verifySsl: boolean;
-  followRedirects: boolean;
-  proxyUrl: string;
-}
-
-interface WorkbenchState {
-  theme: ThemeMode;
-  alwaysOnTop: boolean;
-  responseLayout: ResponseLayout;
-  sidebarWidth: number;
-  sidebarCollapsed: boolean;
-  defaults: WorkspaceDefaults;
-
-  workspaces: Workspace[];
-  activeWorkspaceId: string;
-  collections: Collection[];
-  environments: Environment[];
-  globals: EnvVariable[];
-  activeEnvironmentId: string | null;
-  history: HistoryEntry[];
-  cookies: CookieItem[];
-
-  activeSidebarView: SidebarView;
-  expandedCols: string[];
-  expandedFolders: string[];
-  tabs: WorkbenchTab[];
-  activeTabId: string | null;
-  responsesByTab: Record<string, HttpResponse | null>;
-
-  consoleOpen: boolean;
-  consoleLogs: ConsoleLogEntry[];
-  commandPaletteOpen: boolean;
-  varsInspectorOpen: boolean;
-  envModalOpen: boolean;
-  cookiesModalOpen: boolean;
-  postbotOpen: boolean;
-  importModalOpen: boolean;
-  codeGenModalOpen: boolean;
-  teamModalOpen: boolean;
-  settingsModalOpen: boolean;
-  confirmDialog: ConfirmDialogConfig | null;
-  toasts: ToastItem[];
-  sendTriggerCount: number;
-  saveEnvTriggerCount: number;
-
-  setTheme: (theme: ThemeMode) => void;
-  toggleTheme: () => void;
-  toggleAlwaysOnTop: () => void;
-  setResponseLayout: (layout: ResponseLayout) => void;
-  setSidebarWidth: (width: number) => void;
-  toggleSidebarCollapsed: () => void;
-  hydrateSession: () => void;
-  hydrateFromBackend: () => Promise<void>;
-  persistSession: () => void;
-  updateDefaults: (patch: Partial<WorkspaceDefaults>) => void;
-  resetDefaults: () => void;
-
-  setActiveWorkspace: (workspaceId: string) => void;
-  addWorkspace: (name: string) => void;
-  deleteWorkspace: (workspaceId: string) => void;
-
-  addCollection: (col: Collection) => void;
-  createCollection: (name: string) => Collection;
-  renameCollection: (colId: string, name: string) => void;
-  reorderCollection: (
-    sourceColId: string,
-    targetColId: string,
-    position: "before" | "after",
-  ) => void;
-  duplicateCollection: (colId: string) => Collection | null;
-  deleteCollection: (colId: string) => void;
-  createFolder: (colId: string, name: string, parentFolderId?: string | null) => void;
-  renameFolder: (colId: string, folderId: string, name: string) => void;
-  deleteFolder: (colId: string, folderId: string) => void;
-  duplicateFolder: (colId: string, folderId: string) => Folder | null;
-  reorderFolder: (
-    colId: string,
-    sourceFolderId: string,
-    targetFolderId: string | null,
-    position: "before" | "after" | "inside",
-  ) => void;
-  moveFolderStep: (colId: string, folderId: string, direction: "up" | "down") => void;
-  createRequestInCollection: (
-    colId: string,
-    folderId?: string | null,
-    protocol?: "http" | "graphql" | "websocket" | "sse",
-    name?: string,
-  ) => RequestItem;
-  addRequestToCollection: (colId: string, req: RequestItem, folderId?: string | null) => void;
-  renameRequest: (colId: string, reqId: string, name: string) => void;
-  duplicateRequest: (colId: string, reqId: string) => RequestItem | null;
-  deleteRequestFromCollection: (colId: string, reqId: string) => void;
-  reorderRequest: (
-    colId: string,
-    sourceReqId: string,
-    targetReqId: string,
-    position: "before" | "after",
-  ) => void;
-  moveRequestToFolder: (colId: string, reqId: string, targetFolderId: string | null) => void;
-  moveRequestStep: (colId: string, reqId: string, direction: "up" | "down") => void;
-  saveTabToCollection: (tabId: string) => boolean;
-  renameTab: (tabId: string, title: string) => void;
-
-  addEnvironment: (env: Environment) => void;
-  updateEnvironment: (env: Environment) => void;
-  renameEnvironment: (envId: string, name: string) => void;
-  duplicateEnvironment: (envId: string) => Environment | null;
-  deleteEnvironment: (envId: string) => void;
-  updateGlobals: (vars: EnvVariable[]) => void;
-
-  addHistoryEntry: (entry: HistoryEntry) => void;
-  deleteHistoryEntry: (entryId: string) => void;
-  clearHistoryList: () => void;
-  setCookies: (cookies: CookieItem[]) => void;
-
-  setActiveSidebarView: (view: SidebarView) => void;
-  toggleExpandedCol: (colId: string) => void;
-  toggleExpandedFolder: (folderId: string) => void;
-  collapseAllTree: () => void;
-
-  openNewTab: (
-    kind?: TabKind,
-    title?: string,
-    req?: RequestItem,
-    collectionId?: string | null,
-    folderId?: string | null,
-  ) => WorkbenchTab;
-  openOrFocusRequestTab: (req: RequestItem, collectionId?: string | null, folderId?: string | null) => WorkbenchTab;
-  setActiveTab: (tabId: string) => void;
-  closeTab: (tabId: string) => void;
-  closeOtherTabs: (tabId: string) => void;
-  closeAllTabs: () => void;
-  requestCloseTab: (tabId: string) => void;
-  requestCloseOtherTabs: (tabId: string) => void;
-  requestCloseAllTabs: () => void;
-  duplicateTab: (tabId: string) => void;
-  reorderTabs: (fromIndex: number, toIndex: number) => void;
-  updateTabUrl: (tabId: string, url: string) => void;
-  updateTabMethod: (tabId: string, method: HttpMethod) => void;
-  updateTabRequest: (tabId: string, patch: Partial<RequestItem>) => void;
-  setTabConnected: (tabId: string, connected: boolean) => void;
-  setTabResponse: (tabId: string, response: HttpResponse | null) => void;
-  triggerSendActiveTab: () => void;
-  triggerSaveEnv: () => void;
-
-  setActiveEnvironment: (envId: string | null) => void;
-  applyScriptVariableUpdates: (
-    envUpdates?: Record<string, string | null>,
-    globalUpdates?: Record<string, string | null>,
-  ) => void;
-  collectActiveVariables: () => VarSuggestion[];
-  getActiveEnvMap: () => Record<string, string>;
-
-  toggleConsole: () => void;
-  addConsoleLog: (level: ConsoleLogEntry["level"], message: string) => void;
-  clearConsoleLogs: () => void;
-  setCommandPaletteOpen: (open: boolean) => void;
-  setVarsInspectorOpen: (open: boolean) => void;
-  setEnvModalOpen: (open: boolean) => void;
-  setCookiesModalOpen: (open: boolean) => void;
-  setPostbotOpen: (open: boolean) => void;
-  setImportModalOpen: (open: boolean) => void;
-  setCodeGenModalOpen: (open: boolean) => void;
-  setTeamModalOpen: (open: boolean) => void;
-  setSettingsModalOpen: (open: boolean) => void;
-  requestConfirm: (config: ConfirmDialogConfig) => void;
-  closeConfirm: () => void;
-  showToast: (message: string, variant?: ToastItem["variant"]) => void;
-  dismissToast: (id: string) => void;
-}
-
-const DEFAULT_SETTINGS: WorkspaceDefaults = {
-  timeoutMs: 30_000,
-  verifySsl: true,
-  followRedirects: true,
-  proxyUrl: "",
-};
-
-const SESSION_STORAGE_KEY = "velloz.workbench.session.v2";
-
-function upsertRequestInFolders(folders: Folder[], req: RequestItem, folderId?: string | null): [Folder[], boolean] {
-  let updated = false;
-  const next = folders.map((f) => {
-    if (folderId && f.id === folderId) {
-      updated = true;
-      const exists = f.requests.some((r) => r.id === req.id);
-      return {
-        ...f,
-        requests: exists ? f.requests.map((r) => (r.id === req.id ? req : r)) : [...f.requests, req],
-      };
-    }
-    if (!folderId && f.requests.some((r) => r.id === req.id)) {
-      updated = true;
-      return {
-        ...f,
-        requests: f.requests.map((r) => (r.id === req.id ? req : r)),
-      };
-    }
-    const [subFolders, subUpdated] = upsertRequestInFolders(f.folders, req, folderId);
-    if (subUpdated) {
-      updated = true;
-      return { ...f, folders: subFolders };
-    }
-    return f;
-  });
-  return [next, updated];
-}
-
-function uid(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
-function cloneRequestItem(req: RequestItem, appendCopy: boolean): RequestItem {
-  return {
-    ...req,
-    id: uid("req"),
-    name: appendCopy ? `${req.name} (Copy)` : req.name,
-    params: req.params.map((p) => ({ ...p, id: uid("p") })),
-    headers: req.headers.map((h) => ({ ...h, id: uid("h") })),
-    auth: req.auth ? { ...req.auth } : undefined,
-    body:
-      req.body.mode === "urlencoded" || req.body.mode === "formdata"
-        ? { ...req.body, entries: req.body.entries.map((e) => ({ ...e, id: uid("b") })) }
-        : { ...req.body },
-    settings: req.settings ? { ...req.settings } : undefined,
-    examples: req.examples?.map((ex) => ({
-      ...ex,
-      id: uid("ex"),
-      headers: ex.headers.map((h) => ({ ...h, id: uid("eh") })),
-    })),
-  };
-}
-
-function cloneFolderTree(folder: Folder, appendCopy: boolean): Folder {
-  return {
-    ...folder,
-    id: uid("fld"),
-    name: appendCopy ? `${folder.name} (Copy)` : folder.name,
-    folders: folder.folders.map((sub) => cloneFolderTree(sub, false)),
-    requests: folder.requests.map((r) => cloneRequestItem(r, false)),
-  };
-}
-
-function folderContainsId(folder: Folder, targetId: string): boolean {
-  if (folder.id === targetId) return true;
-  return folder.folders.some((sub) => folderContainsId(sub, targetId));
-}
-
-function insertSubfolderInFolders(
-  folders: Folder[],
-  parentFolderId: string,
-  newFolder: Folder,
-): Folder[] {
-  return folders.map((f) => {
-    if (f.id === parentFolderId) {
-      return { ...f, folders: [...f.folders, newFolder] };
-    }
-    return { ...f, folders: insertSubfolderInFolders(f.folders, parentFolderId, newFolder) };
-  });
-}
-
-function removeFolderFromTree(folders: Folder[], folderId: string): Folder[] {
-  return folders
-    .filter((f) => f.id !== folderId)
-    .map((f) => ({ ...f, folders: removeFolderFromTree(f.folders, folderId) }));
-}
-
-function duplicateFolderInTree(folders: Folder[], folderId: string): [Folder[], Folder | null] {
-  let cloned: Folder | null = null;
-  const result: Folder[] = [];
-  for (const f of folders) {
-    if (f.id === folderId) {
-      cloned = cloneFolderTree(f, true);
-      result.push(f, cloned);
+function pruneWorkbenchTabs(
+  s: Pick<WorkbenchState, "tabs" | "activeTabId" | "responsesByTab">,
+  shouldRemove: (tab: WorkbenchTab) => boolean,
+): Pick<WorkbenchState, "tabs" | "activeTabId" | "responsesByTab"> {
+  const removedIds = new Set<string>();
+  const nextTabs: WorkbenchTab[] = [];
+  for (const tab of s.tabs) {
+    if (shouldRemove(tab)) {
+      removedIds.add(tab.id);
     } else {
-      const [subFolders, subCloned] = duplicateFolderInTree(f.folders, folderId);
-      if (subCloned) {
-        cloned = subCloned;
-        result.push({ ...f, folders: subFolders });
-      } else {
-        result.push(f);
-      }
+      nextTabs.push(tab);
     }
   }
-  return [result, cloned];
-}
-
-function duplicateRequestInFolders(
-  folders: Folder[],
-  reqId: string,
-): [Folder[], RequestItem | null] {
-  let cloned: RequestItem | null = null;
-  const next = folders.map((f) => {
-    const idx = f.requests.findIndex((r) => r.id === reqId);
-    if (idx >= 0) {
-      cloned = cloneRequestItem(f.requests[idx], true);
-      const nextReqs = [...f.requests];
-      nextReqs.splice(idx + 1, 0, cloned);
-      return { ...f, requests: nextReqs };
-    }
-    const [subFolders, subCloned] = duplicateRequestInFolders(f.folders, reqId);
-    if (subCloned) {
-      cloned = subCloned;
-      return { ...f, folders: subFolders };
-    }
-    return f;
-  });
-  return [next, cloned];
-}
-
-function extractFolderFromTree(folders: Folder[], folderId: string): [Folder[], Folder | null] {
-  let extracted: Folder | null = null;
-  const next: Folder[] = [];
-  for (const f of folders) {
-    if (f.id === folderId) {
-      extracted = f;
-      continue;
-    }
-    const [subFolders, subExtracted] = extractFolderFromTree(f.folders, folderId);
-    if (subExtracted) {
-      extracted = subExtracted;
-      next.push({ ...f, folders: subFolders });
-    } else {
-      next.push(f);
-    }
+  if (removedIds.size === 0) {
+    return { tabs: s.tabs, activeTabId: s.activeTabId, responsesByTab: s.responsesByTab };
   }
-  return [next, extracted];
-}
-
-function insertFolderRelative(
-  folders: Folder[],
-  folderToInsert: Folder,
-  targetFolderId: string,
-  position: "before" | "after" | "inside",
-): [Folder[], boolean] {
-  let inserted = false;
-  const next: Folder[] = [];
-  for (const f of folders) {
-    if (f.id === targetFolderId) {
-      inserted = true;
-      if (position === "before") {
-        next.push(folderToInsert, f);
-      } else if (position === "after") {
-        next.push(f, folderToInsert);
-      } else {
-        next.push({ ...f, folders: [...f.folders, folderToInsert] });
-      }
-      continue;
-    }
-    const [subFolders, subInserted] = insertFolderRelative(
-      f.folders,
-      folderToInsert,
-      targetFolderId,
-      position,
-    );
-    if (subInserted) {
-      inserted = true;
-      next.push({ ...f, folders: subFolders });
-    } else {
-      next.push(f);
-    }
+  const nextResponses = { ...s.responsesByTab };
+  for (const tabId of removedIds) {
+    delete nextResponses[tabId];
   }
-  return [next, inserted];
+  const nextActiveTabId =
+    s.activeTabId && removedIds.has(s.activeTabId)
+      ? (nextTabs[nextTabs.length - 1]?.id ?? null)
+      : s.activeTabId;
+  return { tabs: nextTabs, activeTabId: nextActiveTabId, responsesByTab: nextResponses };
 }
 
-function extractRequestFromFolders(
-  folders: Folder[],
-  reqId: string,
-): [Folder[], RequestItem | null] {
-  let extracted: RequestItem | null = null;
-  const next = folders.map((f) => {
-    const idx = f.requests.findIndex((r) => r.id === reqId);
-    if (idx >= 0) {
-      extracted = f.requests[idx];
-      return { ...f, requests: f.requests.filter((r) => r.id !== reqId) };
-    }
-    const [subFolders, subExtracted] = extractRequestFromFolders(f.folders, reqId);
-    if (subExtracted) {
-      extracted = subExtracted;
-      return { ...f, folders: subFolders };
-    }
-    return f;
-  });
-  return [next, extracted];
-}
-
-function insertRequestRelativeInFolders(
-  folders: Folder[],
-  reqToInsert: RequestItem,
-  targetReqId: string,
-  position: "before" | "after",
-): [Folder[], boolean] {
-  let inserted = false;
-  const next = folders.map((f) => {
-    const idx = f.requests.findIndex((r) => r.id === targetReqId);
-    if (idx >= 0) {
-      inserted = true;
-      const nextReqs = [...f.requests];
-      nextReqs.splice(position === "before" ? idx : idx + 1, 0, reqToInsert);
-      return { ...f, requests: nextReqs };
-    }
-    const [subFolders, subInserted] = insertRequestRelativeInFolders(
-      f.folders,
-      reqToInsert,
-      targetReqId,
-      position,
-    );
-    if (subInserted) {
-      inserted = true;
-      return { ...f, folders: subFolders };
-    }
-    return f;
-  });
-  return [next, inserted];
-}
-
-function appendRequestToFolder(
-  folders: Folder[],
-  reqToInsert: RequestItem,
-  targetFolderId: string,
-): [Folder[], boolean] {
-  let inserted = false;
-  const next = folders.map((f) => {
-    if (f.id === targetFolderId) {
-      inserted = true;
-      return { ...f, requests: [...f.requests, reqToInsert] };
-    }
-    const [subFolders, subInserted] = appendRequestToFolder(
-      f.folders,
-      reqToInsert,
-      targetFolderId,
-    );
-    if (subInserted) {
-      inserted = true;
-      return { ...f, folders: subFolders };
-    }
-    return f;
-  });
-  return [next, inserted];
-}
-
-function moveFolderStepInTree(
-  folders: Folder[],
-  folderId: string,
-  direction: "up" | "down",
-): [Folder[], boolean] {
-  const idx = folders.findIndex((f) => f.id === folderId);
-  if (idx >= 0) {
-    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (targetIdx < 0 || targetIdx >= folders.length) return [folders, false];
-    const next = [...folders];
-    const [item] = next.splice(idx, 1);
-    next.splice(targetIdx, 0, item);
-    return [next, true];
-  }
-  let moved = false;
-  const next = folders.map((f) => {
-    const [subFolders, subMoved] = moveFolderStepInTree(f.folders, folderId, direction);
-    if (subMoved) {
-      moved = true;
-      return { ...f, folders: subFolders };
-    }
-    return f;
-  });
-  return [next, moved];
-}
-
-function moveRequestStepInFolders(
-  folders: Folder[],
-  reqId: string,
-  direction: "up" | "down",
-): [Folder[], boolean] {
-  let moved = false;
-  const next = folders.map((f) => {
-    const idx = f.requests.findIndex((r) => r.id === reqId);
-    if (idx >= 0) {
-      const targetIdx = direction === "up" ? idx - 1 : idx + 1;
-      if (targetIdx < 0 || targetIdx >= f.requests.length) return f;
-      moved = true;
-      const nextReqs = [...f.requests];
-      const [item] = nextReqs.splice(idx, 1);
-      nextReqs.splice(targetIdx, 0, item);
-      return { ...f, requests: nextReqs };
-    }
-    const [subFolders, subMoved] = moveRequestStepInFolders(f.folders, reqId, direction);
-    if (subMoved) {
-      moved = true;
-      return { ...f, folders: subFolders };
-    }
-    return f;
-  });
-  return [next, moved];
-}
-
-function renameFolderInTree(folders: Folder[], folderId: string, name: string): Folder[] {
-  return folders.map((f) => ({
-    ...f,
-    name: f.id === folderId ? name : f.name,
-    folders: renameFolderInTree(f.folders, folderId, name),
-  }));
-}
-
-function renameRequestInFolders(folders: Folder[], reqId: string, name: string): Folder[] {
-  return folders.map((f) => ({
-    ...f,
-    requests: f.requests.map((r) => (r.id === reqId ? { ...r, name } : r)),
-    folders: renameRequestInFolders(f.folders, reqId, name),
-  }));
-}
-
-function removeRequestFromFolders(folders: Folder[], reqId: string): Folder[] {
-  return folders.map((f) => ({
-    ...f,
-    requests: f.requests.filter((r) => r.id !== reqId),
-    folders: removeRequestFromFolders(f.folders, reqId),
-  }));
-}
+export type { ConfirmDialogConfig, ToastItem, WorkbenchState, WorkspaceDefaults } from "./types";
 
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   theme: "light",
@@ -610,7 +134,6 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   varsInspectorOpen: false,
   envModalOpen: false,
   cookiesModalOpen: false,
-  postbotOpen: false,
   importModalOpen: false,
   codeGenModalOpen: false,
   teamModalOpen: false,
@@ -698,7 +221,13 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         expandedFolders: Array.isArray(saved.expandedFolders)
           ? saved.expandedFolders
           : s.expandedFolders,
-        tabs: Array.isArray(saved.tabs) ? saved.tabs : s.tabs,
+        tabs: Array.isArray(saved.tabs)
+          ? saved.tabs.map((t) =>
+              t.kind === "http" && t.request
+                ? { ...t, request: backfillRequestParams(t.request) }
+                : t,
+            )
+          : s.tabs,
         activeTabId: saved.activeTabId !== undefined ? saved.activeTabId : s.activeTabId,
       }));
     } catch {
@@ -946,9 +475,28 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   deleteCollection: (colId) => {
     void tauriDeleteCollection(get().activeWorkspaceId, colId);
-    set((s) => ({
-      collections: s.collections.filter((c) => c.id !== colId),
-    }));
+    set((s) => {
+      const target = s.collections.find((c) => c.id === colId);
+      const removedReqIds = new Set<string>();
+      const removedFolderIds = new Set<string>();
+      if (target) {
+        for (const r of target.requests) removedReqIds.add(r.id);
+        for (const f of target.folders) {
+          for (const id of collectFolderRequestIds(f)) removedReqIds.add(id);
+          for (const id of collectFolderIds(f)) removedFolderIds.add(id);
+        }
+      }
+      const pruned = pruneWorkbenchTabs(
+        s,
+        (t) => t.collectionId === colId || Boolean(t.entityId && removedReqIds.has(t.entityId)),
+      );
+      return {
+        collections: s.collections.filter((c) => c.id !== colId),
+        expandedCols: s.expandedCols.filter((id) => id !== colId),
+        expandedFolders: s.expandedFolders.filter((id) => !removedFolderIds.has(id)),
+        ...pruned,
+      };
+    });
   },
 
   createFolder: (colId, name, parentFolderId = null) => {
@@ -982,19 +530,41 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   },
 
   deleteFolder: (colId, folderId) => {
-    set((s) => ({
-      collections: s.collections.map((c) => {
-        if (c.id !== colId) return c;
+    set((s) => {
+      const col = s.collections.find((c) => c.id === colId);
+      const folder = col ? findFolderById(col.folders, folderId) : null;
+      const removedReqIds = folder ? collectFolderRequestIds(folder) : new Set<string>();
+      const removedFolderIds = folder ? collectFolderIds(folder) : new Set<string>([folderId]);
+      const pruned = pruneWorkbenchTabs(
+        s,
+        (t) =>
+          Boolean(t.entityId && removedReqIds.has(t.entityId)) ||
+          Boolean(t.folderId && removedFolderIds.has(t.folderId)),
+      );
+      const nextCols: Collection[] = [];
+      for (const c of s.collections) {
+        if (c.id !== colId) {
+          nextCols.push(c);
+          continue;
+        }
         const updated: Collection = {
           ...c,
           revision: c.revision + 1,
           folders: removeFolderFromTree(c.folders, folderId),
         };
-        void saveCollection(updated);
-        return updated;
-      }),
-      expandedFolders: s.expandedFolders.filter((id) => id !== folderId),
-    }));
+        if (isStandaloneCollection(updated) && updated.folders.length === 0 && updated.requests.length === 0) {
+          void tauriDeleteCollection(s.activeWorkspaceId, updated.id);
+        } else {
+          void saveCollection(updated);
+          nextCols.push(updated);
+        }
+      }
+      return {
+        collections: nextCols,
+        expandedFolders: s.expandedFolders.filter((id) => !removedFolderIds.has(id)),
+        ...pruned,
+      };
+    });
   },
 
   renameFolder: (colId, folderId, name) => {
@@ -1232,25 +802,39 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   },
 
   deleteRequestFromCollection: (colId, reqId) => {
-    set((s) => ({
-      collections: s.collections.map((c) => {
-        if (c.id !== colId) return c;
+    set((s) => {
+      const pruned = pruneWorkbenchTabs(s, (t) => t.entityId === reqId);
+      const nextCols: Collection[] = [];
+      for (const c of s.collections) {
+        if (c.id !== colId) {
+          nextCols.push(c);
+          continue;
+        }
         const updated: Collection = {
           ...c,
           revision: c.revision + 1,
           requests: c.requests.filter((r) => r.id !== reqId),
           folders: removeRequestFromFolders(c.folders, reqId),
         };
-        void saveCollection(updated);
-        return updated;
-      }),
-    }));
+        if (isStandaloneCollection(updated) && updated.folders.length === 0 && updated.requests.length === 0) {
+          void tauriDeleteCollection(s.activeWorkspaceId, updated.id);
+        } else {
+          void saveCollection(updated);
+          nextCols.push(updated);
+        }
+      }
+      return {
+        collections: nextCols,
+        ...pruned,
+      };
+    });
   },
 
   reorderRequest: (colId, sourceReqId, targetReqId, position) => {
     if (sourceReqId === targetReqId) return;
-    set((s) => ({
-      collections: s.collections.map((c) => {
+    set((s) => {
+      let resolvedFolderId: string | null | undefined;
+      const nextCols = s.collections.map((c) => {
         if (c.id !== colId) return c;
         let extracted: RequestItem | null = null;
         let nextRootReqs = c.requests;
@@ -1272,6 +856,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           const arr = [...nextRootReqs];
           arr.splice(position === "before" ? rootTgtIdx : rootTgtIdx + 1, 0, extracted);
           nextRootReqs = arr;
+          resolvedFolderId = null;
         } else {
           const [foldersAfterInsert, ok] = insertRequestRelativeInFolders(
             nextFolders,
@@ -1281,6 +866,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           );
           if (!ok) return c;
           nextFolders = foldersAfterInsert;
+          resolvedFolderId = findRequestParentFolderId(nextFolders, sourceReqId);
         }
 
         const updated: Collection = {
@@ -1291,8 +877,17 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         };
         void saveCollection(updated);
         return updated;
-      }),
-    }));
+      });
+      return {
+        collections: nextCols,
+        tabs:
+          resolvedFolderId === undefined
+            ? s.tabs
+            : s.tabs.map((t) =>
+                t.entityId === sourceReqId ? { ...t, folderId: resolvedFolderId } : t,
+              ),
+      };
+    });
   },
 
   moveRequestToFolder: (colId, reqId, targetFolderId) => {
@@ -1341,6 +936,361 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           targetFolderId && !s.expandedFolders.includes(targetFolderId)
             ? [...s.expandedFolders, targetFolderId]
             : s.expandedFolders,
+        tabs: s.tabs.map((t) =>
+          t.entityId === reqId ? { ...t, collectionId: colId, folderId: targetFolderId } : t,
+        ),
+      };
+    });
+  },
+
+  moveRequestBetweenCollections: (
+    sourceColId,
+    reqId,
+    targetColId,
+    targetFolderId,
+    targetReqId = null,
+    position = "after",
+  ) => {
+    if (sourceColId === targetColId) {
+      if (targetReqId) {
+        get().reorderRequest(sourceColId, reqId, targetReqId, position);
+      } else {
+        get().moveRequestToFolder(sourceColId, reqId, targetFolderId);
+      }
+      return;
+    }
+
+    set((s) => {
+      const srcCol = s.collections.find((c) => c.id === sourceColId);
+      const dstCol = s.collections.find((c) => c.id === targetColId);
+      if (!srcCol || !dstCol) return s;
+
+      // 1. Extract from source collection
+      let extracted: RequestItem | null = null;
+      let srcRootReqs = srcCol.requests;
+      let srcFolders = srcCol.folders;
+      const rootSrcIdx = srcCol.requests.findIndex((r) => r.id === reqId);
+      if (rootSrcIdx >= 0) {
+        extracted = srcCol.requests[rootSrcIdx];
+        srcRootReqs = srcCol.requests.filter((r) => r.id !== reqId);
+      } else {
+        const [foldersAfterExtract, found] = extractRequestFromFolders(srcCol.folders, reqId);
+        extracted = found;
+        srcFolders = foldersAfterExtract;
+      }
+      if (!extracted) return s;
+
+      // 2. Insert into target collection
+      let dstRootReqs = dstCol.requests;
+      let dstFolders = dstCol.folders;
+      let resolvedFolderId: string | null = targetFolderId;
+
+      if (targetReqId) {
+        const rootTargetIdx = dstCol.requests.findIndex((r) => r.id === targetReqId);
+        if (rootTargetIdx >= 0) {
+          dstRootReqs = [...dstCol.requests];
+          dstRootReqs.splice(
+            position === "before" ? rootTargetIdx : rootTargetIdx + 1,
+            0,
+            extracted,
+          );
+          resolvedFolderId = null;
+        } else {
+          const [foldersAfterInsert, inserted] = insertRequestRelativeInFolders(
+            dstCol.folders,
+            extracted,
+            targetReqId,
+            position,
+          );
+          if (!inserted) return s;
+          dstFolders = foldersAfterInsert;
+          // Resolve parent folder id for open tab tracking
+          const findParent = (folders: Folder[]): string | null => {
+            for (const f of folders) {
+              if (f.requests.some((r) => r.id === targetReqId)) return f.id;
+              const sub = findParent(f.folders);
+              if (sub) return sub;
+            }
+            return null;
+          };
+          resolvedFolderId = findParent(dstFolders);
+        }
+      } else if (targetFolderId) {
+        const [foldersAfterInsert, ok] = appendRequestToFolder(
+          dstCol.folders,
+          extracted,
+          targetFolderId,
+        );
+        if (!ok) return s;
+        dstFolders = foldersAfterInsert;
+      } else {
+        dstRootReqs = [...dstCol.requests, extracted];
+      }
+
+      const updatedSrc: Collection = {
+        ...srcCol,
+        revision: srcCol.revision + 1,
+        requests: srcRootReqs,
+        folders: srcFolders,
+      };
+      const updatedDst: Collection = {
+        ...dstCol,
+        revision: dstCol.revision + 1,
+        requests: dstRootReqs,
+        folders: dstFolders,
+      };
+      const srcEmptyStandalone =
+        isStandaloneCollection(updatedSrc) &&
+        updatedSrc.folders.length === 0 &&
+        updatedSrc.requests.length === 0;
+      if (srcEmptyStandalone) {
+        void tauriDeleteCollection(s.activeWorkspaceId, updatedSrc.id);
+      } else {
+        void saveCollection(updatedSrc);
+      }
+      void saveCollection(updatedDst);
+
+      return {
+        collections: s.collections.flatMap((c) => {
+          if (c.id === sourceColId) return srcEmptyStandalone ? [] : [updatedSrc];
+          if (c.id === targetColId) return [updatedDst];
+          return [c];
+        }),
+        expandedCols: s.expandedCols.includes(targetColId)
+          ? s.expandedCols
+          : [...s.expandedCols, targetColId],
+        expandedFolders:
+          resolvedFolderId && !s.expandedFolders.includes(resolvedFolderId)
+            ? [...s.expandedFolders, resolvedFolderId]
+            : s.expandedFolders,
+        tabs: s.tabs.map((t) =>
+          t.entityId === reqId
+            ? { ...t, collectionId: targetColId, folderId: resolvedFolderId }
+            : t,
+        ),
+      };
+    });
+  },
+
+  moveFolderBetweenCollections: (
+    sourceColId,
+    folderId,
+    targetColId,
+    targetFolderId,
+    position = "inside",
+  ) => {
+    if (sourceColId === targetColId) {
+      get().reorderFolder(sourceColId, folderId, targetFolderId, position);
+      return;
+    }
+
+    set((s) => {
+      const srcCol = s.collections.find((c) => c.id === sourceColId);
+      const dstCol = s.collections.find((c) => c.id === targetColId);
+      if (!srcCol || !dstCol) return s;
+
+      const [srcFolders, extracted] = extractFolderFromTree(srcCol.folders, folderId);
+      if (!extracted) return s;
+
+      let dstFolders = dstCol.folders;
+      if (!targetFolderId) {
+        dstFolders = [...dstCol.folders, extracted];
+      } else {
+        const [foldersAfterInsert, inserted] = insertFolderRelative(
+          dstCol.folders,
+          extracted,
+          targetFolderId,
+          position,
+        );
+        if (!inserted) return s;
+        dstFolders = foldersAfterInsert;
+      }
+
+      const updatedSrc: Collection = {
+        ...srcCol,
+        revision: srcCol.revision + 1,
+        folders: srcFolders,
+      };
+      const updatedDst: Collection = {
+        ...dstCol,
+        revision: dstCol.revision + 1,
+        folders: dstFolders,
+      };
+      const srcEmptyStandalone =
+        isStandaloneCollection(updatedSrc) &&
+        updatedSrc.folders.length === 0 &&
+        updatedSrc.requests.length === 0;
+      if (srcEmptyStandalone) {
+        void tauriDeleteCollection(s.activeWorkspaceId, updatedSrc.id);
+      } else {
+        void saveCollection(updatedSrc);
+      }
+      void saveCollection(updatedDst);
+
+      const movedReqIds = collectFolderRequestIds(extracted);
+      return {
+        collections: s.collections.flatMap((c) => {
+          if (c.id === sourceColId) return srcEmptyStandalone ? [] : [updatedSrc];
+          if (c.id === targetColId) return [updatedDst];
+          return [c];
+        }),
+        expandedCols: s.expandedCols.includes(targetColId)
+          ? s.expandedCols
+          : [...s.expandedCols, targetColId],
+        expandedFolders:
+          targetFolderId && position === "inside" && !s.expandedFolders.includes(targetFolderId)
+            ? [...s.expandedFolders, targetFolderId]
+            : s.expandedFolders,
+        tabs: s.tabs.map((t) =>
+          t.entityId && movedReqIds.has(t.entityId) ? { ...t, collectionId: targetColId } : t,
+        ),
+      };
+    });
+  },
+
+  ensureStandaloneCollection: () => {
+    const existing = get().collections.find((c) => isStandaloneCollection(c));
+    if (existing) return existing;
+    const standalone: Collection = {
+      id: STANDALONE_COLLECTION_ID,
+      workspaceId: get().activeWorkspaceId,
+      name: "Standalone",
+      folders: [],
+      requests: [],
+      revision: 1,
+    };
+    set((s) => ({
+      collections: [standalone, ...s.collections],
+      expandedCols: s.expandedCols.includes(STANDALONE_COLLECTION_ID)
+        ? s.expandedCols
+        : [...s.expandedCols, STANDALONE_COLLECTION_ID],
+    }));
+    return standalone;
+  },
+
+  moveRequestToStandalone: (sourceColId, reqId) => {
+    if (sourceColId === STANDALONE_COLLECTION_ID) {
+      get().moveRequestToFolder(STANDALONE_COLLECTION_ID, reqId, null);
+      return;
+    }
+    set((s) => {
+      const srcCol = s.collections.find((c) => c.id === sourceColId);
+      if (!srcCol) return s;
+
+      let extracted: RequestItem | null = null;
+      let srcRootReqs = srcCol.requests;
+      let srcFolders = srcCol.folders;
+      const rootSrcIdx = srcCol.requests.findIndex((r) => r.id === reqId);
+      if (rootSrcIdx >= 0) {
+        extracted = srcCol.requests[rootSrcIdx];
+        srcRootReqs = srcCol.requests.filter((r) => r.id !== reqId);
+      } else {
+        const [foldersAfterExtract, found] = extractRequestFromFolders(srcCol.folders, reqId);
+        extracted = found;
+        srcFolders = foldersAfterExtract;
+      }
+      if (!extracted) return s;
+
+      const updatedSrc: Collection = {
+        ...srcCol,
+        revision: srcCol.revision + 1,
+        requests: srcRootReqs,
+        folders: srcFolders,
+      };
+      const existingStandalone = s.collections.find((c) => isStandaloneCollection(c));
+      const updatedStandalone: Collection = existingStandalone
+        ? {
+            ...existingStandalone,
+            revision: existingStandalone.revision + 1,
+            requests: [...existingStandalone.requests, extracted],
+          }
+        : {
+            id: STANDALONE_COLLECTION_ID,
+            workspaceId: s.activeWorkspaceId,
+            name: "Standalone",
+            folders: [],
+            requests: [extracted],
+            revision: 1,
+          };
+
+      void saveCollection(updatedSrc);
+      void saveCollection(updatedStandalone);
+
+      const nextCols = existingStandalone
+        ? s.collections.map((c) =>
+            c.id === sourceColId
+              ? updatedSrc
+              : isStandaloneCollection(c)
+                ? updatedStandalone
+                : c,
+          )
+        : [updatedStandalone, ...s.collections.map((c) => (c.id === sourceColId ? updatedSrc : c))];
+
+      return {
+        collections: nextCols,
+        tabs: s.tabs.map((t) =>
+          t.entityId === reqId
+            ? { ...t, collectionId: STANDALONE_COLLECTION_ID, folderId: null }
+            : t,
+        ),
+      };
+    });
+  },
+
+  moveFolderToStandalone: (sourceColId, folderId) => {
+    if (sourceColId === STANDALONE_COLLECTION_ID) {
+      get().reorderFolder(STANDALONE_COLLECTION_ID, folderId, null, "inside");
+      return;
+    }
+    set((s) => {
+      const srcCol = s.collections.find((c) => c.id === sourceColId);
+      if (!srcCol) return s;
+
+      const [srcFolders, extracted] = extractFolderFromTree(srcCol.folders, folderId);
+      if (!extracted) return s;
+
+      const updatedSrc: Collection = {
+        ...srcCol,
+        revision: srcCol.revision + 1,
+        folders: srcFolders,
+      };
+      const existingStandalone = s.collections.find((c) => isStandaloneCollection(c));
+      const updatedStandalone: Collection = existingStandalone
+        ? {
+            ...existingStandalone,
+            revision: existingStandalone.revision + 1,
+            folders: [...existingStandalone.folders, extracted],
+          }
+        : {
+            id: STANDALONE_COLLECTION_ID,
+            workspaceId: s.activeWorkspaceId,
+            name: "Standalone",
+            folders: [extracted],
+            requests: [],
+            revision: 1,
+          };
+
+      void saveCollection(updatedSrc);
+      void saveCollection(updatedStandalone);
+
+      const nextCols = existingStandalone
+        ? s.collections.map((c) =>
+            c.id === sourceColId
+              ? updatedSrc
+              : isStandaloneCollection(c)
+                ? updatedStandalone
+                : c,
+          )
+        : [updatedStandalone, ...s.collections.map((c) => (c.id === sourceColId ? updatedSrc : c))];
+
+      const movedReqIds = collectFolderRequestIds(extracted);
+      return {
+        collections: nextCols,
+        tabs: s.tabs.map((t) =>
+          t.entityId && movedReqIds.has(t.entityId)
+            ? { ...t, collectionId: STANDALONE_COLLECTION_ID }
+            : t,
+        ),
       };
     });
   },
@@ -1373,7 +1323,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     const s = get();
     const tab = s.tabs.find((t) => t.id === tabId);
     if (!tab || !tab.request) return false;
-    let targetColId = tab.collectionId ?? s.collections[0]?.id;
+    let targetColId =
+      tab.collectionId ?? s.collections.find((c) => !isStandaloneCollection(c))?.id;
     if (!targetColId) {
       const created = get().createCollection("My Collection");
       targetColId = created.id;
@@ -1533,8 +1484,10 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   collapseAllTree: () => set({ expandedCols: [], expandedFolders: [] }),
 
   openNewTab: (kind = "http", title, req, collectionId = null, folderId = null) => {
+    const normalizedReq =
+      req && kind === "http" ? backfillRequestParams(req) : req;
     const defaultReq: RequestItem | undefined =
-      req ??
+      normalizedReq ??
       (kind === "http" || kind === "graphql" || kind === "websocket" || kind === "sse"
         ? {
             id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -1609,19 +1562,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   setActiveTab: (tabId) => set({ activeTabId: tabId }),
 
-  closeTab: (tabId) =>
-    set((s) => {
-      const next = s.tabs.filter((t) => t.id !== tabId);
-      const activeTabId =
-        s.activeTabId === tabId ? (next[next.length - 1]?.id ?? null) : s.activeTabId;
-      return { tabs: next, activeTabId };
-    }),
+  closeTab: (tabId) => set((s) => pruneWorkbenchTabs(s, (t) => t.id === tabId)),
 
-  closeOtherTabs: (tabId) =>
-    set((s) => ({
-      tabs: s.tabs.filter((t) => t.id === tabId),
-      activeTabId: tabId,
-    })),
+  closeOtherTabs: (tabId) => set((s) => pruneWorkbenchTabs(s, (t) => t.id !== tabId)),
 
   requestCloseTab: (tabId) => {
     const s = get();
@@ -1684,7 +1627,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     });
   },
 
-  closeAllTabs: () => set({ tabs: [], activeTabId: null }),
+  closeAllTabs: () => set({ tabs: [], activeTabId: null, responsesByTab: {} }),
 
   duplicateTab: (tabId) =>
     set((s) => {
@@ -1725,16 +1668,22 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   updateTabUrl: (tabId, url) =>
     set((s) => ({
-      tabs: s.tabs.map((t) =>
-        t.id === tabId
+      tabs: s.tabs.map((t) => {
+        if (t.id !== tabId) return t;
+        const nextReq = t.request
           ? {
-              ...t,
+              ...t.request,
               url,
-              dirty: true,
-              request: t.request ? { ...t.request, url } : t.request,
+              params: t.kind === "http" ? syncParamsFromUrl(url, t.request.params) : t.request.params,
             }
-          : t,
-      ),
+          : t.request;
+        return {
+          ...t,
+          url,
+          dirty: true,
+          request: nextReq,
+        };
+      }),
     })),
 
   updateTabMethod: (tabId, method) =>
@@ -1756,6 +1705,11 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       tabs: s.tabs.map((t) => {
         if (t.id !== tabId || !t.request) return t;
         const nextReq = { ...t.request, ...patch };
+        if (t.kind === "http" && patch.params && patch.url === undefined) {
+          nextReq.url = buildUrlWithParams(t.request.url, patch.params);
+        } else if (t.kind === "http" && patch.url !== undefined && !patch.params) {
+          nextReq.params = syncParamsFromUrl(patch.url, t.request.params);
+        }
         return {
           ...t,
           method: t.kind === "http" ? nextReq.method : t.method,
@@ -1918,7 +1872,6 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   setVarsInspectorOpen: (open) => set({ varsInspectorOpen: open }),
   setEnvModalOpen: (open) => set({ envModalOpen: open }),
   setCookiesModalOpen: (open) => set({ cookiesModalOpen: open }),
-  setPostbotOpen: (open) => set({ postbotOpen: open }),
   setImportModalOpen: (open) => set({ importModalOpen: open }),
   setCodeGenModalOpen: (open) => set({ codeGenModalOpen: open }),
   setTeamModalOpen: (open) => set({ teamModalOpen: open }),

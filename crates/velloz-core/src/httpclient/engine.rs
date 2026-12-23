@@ -96,11 +96,16 @@ pub async fn execute_http_request_with_cookies(
     let mut url =
         url::Url::parse(&raw_url).with_context(|| format!("invalid request URL: {}", req.url))?;
 
+    let existing_pairs: std::collections::HashSet<(String, String)> = url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
     for param in req.params.iter().filter(|p| p.enabled && !p.key.is_empty()) {
-        url.query_pairs_mut().append_pair(
-            &interpolate(&param.key, ctx),
-            &interpolate(&param.value, ctx),
-        );
+        let k = interpolate(&param.key, ctx);
+        let v = interpolate(&param.value, ctx);
+        if !existing_pairs.contains(&(k.clone(), v.clone())) {
+            url.query_pairs_mut().append_pair(&k, &v);
+        }
     }
 
     let mut headers = HeaderMap::new();

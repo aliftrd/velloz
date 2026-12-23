@@ -38,7 +38,7 @@ export function ResponsePane({ response }: ResponsePaneProps) {
         <div className="flex flex-col gap-1">
           <p className="text-sm font-bold text-[var(--vz-text-primary)]">Ready to inspect response</p>
           <p className="text-xs text-[var(--vz-text-muted)]">
-            Hit <span className="font-mono font-semibold text-[var(--vz-primary)]">Send (⌘↵)</span>{" "}
+            Hit <span className="font-mono font-semibold text-[var(--vz-primary)]">Send (CMD + Enter)</span>{" "}
             to inspect formatted body, headers, cookies, timing, and tests.
           </p>
         </div>

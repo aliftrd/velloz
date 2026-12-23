@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlignLeft, ChevronDown, Code2, FileText, Save, Send, Wand2 } from "lucide-react";
+import { AlignLeft, ChevronDown, Code2, Save, Send } from "lucide-react";
 import { beautifyJson, minifyJson } from "../../lib/jsonFormat";
 import { isTauriRuntime, sendHttpRequest } from "../../lib/tauri";
 import { methodBadgeStyle } from "../../lib/theme";
@@ -14,10 +14,11 @@ import type {
   WorkbenchTab,
 } from "../../types/velloz";
 import { KeyValueTable } from "../shared/KeyValueTable";
-import { CodeEditor } from "../shared/CodeEditor";
-import { MarkdownPreview } from "../shared/MarkdownPreview";
 import { VarInput } from "../shared/VarInput";
 import { AuthTab } from "./AuthTab";
+import { HttpBodyTab } from "./HttpBodyTab";
+import { HttpDocsTab } from "./HttpDocsTab";
+import { HttpScriptsTab } from "./HttpScriptsTab";
 import { RequestSettingsTab } from "./RequestSettingsTab";
 import { ResponsePane } from "./ResponsePane";
 
@@ -29,44 +30,6 @@ type RequestSection =
   | "body"
   | "scripts"
   | "settings";
-
-const VZ_PRE_SNIPPETS = [
-  {
-    label: "Set Env Var",
-    code: "vz.environment.set('timestamp', String(Date.now()));",
-  },
-  {
-    label: "Set Global Var",
-    code: "vz.globals.set('trace_id', 'vz-' + Date.now());",
-  },
-  {
-    label: "Log Debug",
-    code: "console.log('Sending request...');",
-  },
-];
-
-const VZ_POST_SNIPPETS = [
-  {
-    label: "Status is 200",
-    code: "vz.test('Status code is 200', () => {\n  vz.expect(vz.response.code).to.eql(200);\n});",
-  },
-  {
-    label: "Response < 2s",
-    code: "vz.test('Response time is under 2000ms', () => {\n  vz.expect(vz.response.responseTime).to.be.below(2000);\n});",
-  },
-  {
-    label: "JSON Property",
-    code: "vz.test('Response has data', () => {\n  const body = vz.response.json();\n  vz.expect(body).to.have.property('data');\n});",
-  },
-  {
-    label: "Extract Token",
-    code: "const body = vz.response.json();\nvz.environment.set('auth_token', body.token ?? '');",
-  },
-  {
-    label: "Log Response",
-    code: "console.log(vz.response.json());",
-  },
-];
 
 const METHODS: HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
@@ -103,8 +66,6 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
   } = useWorkbenchStore();
 
   const [section, setSection] = useState<RequestSection>("body");
-  const [docsMode, setDocsMode] = useState<"edit" | "split" | "preview">("split");
-  const [scriptPhase, setScriptPhase] = useState<"pre" | "post">("post");
   const [reqPaneHeight, setReqPaneHeight] = useState<number>(300);
   const draggingRowRef = useRef(false);
   const topPaneRef = useRef<HTMLElement>(null);
@@ -363,7 +324,7 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
 
         <button
           type="button"
-          title="Save Request (⌘S)"
+          title="Save Request (CMD + S)"
           aria-label="Save request"
           onClick={() => saveTabToCollection(tab.id)}
           className="vz-btn-pill inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
@@ -383,13 +344,13 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
 
         <button
           type="button"
+          title="Send Request (CMD + Enter)"
           disabled={sending}
           onClick={() => void handleSend()}
           className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold disabled:opacity-60"
         >
           <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
           <span>{sending ? "Sending..." : "Send"}</span>
-          <span className="font-mono text-[11px] opacity-80">⌘↵</span>
         </button>
       </div>
 
@@ -478,83 +439,10 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             {section === "docs" && (
-              <div className="flex h-full flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-1 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-0.5">
-                    {(
-                      [
-                        ["edit", "Edit"],
-                        ["split", "Split"],
-                        ["preview", "Preview"],
-                      ] as const
-                    ).map(([m, label]) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setDocsMode(m)}
-                        className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                          docsMode === m
-                            ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
-                            : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const paramRows = req.params.length
-                        ? req.params
-                            .map((p) => `| \`${p.key}\` | \`${p.value}\` | Query parameter |`)
-                            .join("\n")
-                        : "| `limit` | `20` | Page size |";
-                      const template = [
-                        `# ${req.method} ${req.name}`,
-                        "",
-                        `Endpoint: \`${req.url}\``,
-                        "",
-                        "## Parameters",
-                        "",
-                        "| Name | Example | Description |",
-                        "| --- | --- | --- |",
-                        paramRows,
-                        "",
-                        "## Notes",
-                        "",
-                        "- Document authentication requirements and expected status codes here.",
-                      ].join("\n");
-                      updateTabRequest(tab.id, { description: template });
-                    }}
-                    className="vz-btn-pill inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold"
-                  >
-                    <FileText className="h-3 w-3" strokeWidth={1.75} />
-                    Insert MD Template
-                  </button>
-                </div>
-
-                <div
-                  className={`grid min-h-0 flex-1 gap-3 ${
-                    docsMode === "split" ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1"
-                  }`}
-                >
-                  {docsMode !== "preview" && (
-                    <textarea
-                      aria-label="Request Markdown documentation"
-                      value={req.description ?? ""}
-                      onChange={(e) => updateTabRequest(tab.id, { description: e.target.value })}
-                      placeholder="# Endpoint Docs\n\nWrite **Markdown** documentation for this request..."
-                      className="min-h-32 w-full resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3.5 font-mono text-xs leading-relaxed text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
-                    />
-                  )}
-                  {docsMode !== "edit" && (
-                    <div className="min-h-32 overflow-y-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
-                      <MarkdownPreview source={req.description ?? ""} />
-                    </div>
-                  )}
-                </div>
-              </div>
+              <HttpDocsTab
+                request={req}
+                onChangeDescription={(description) => updateTabRequest(tab.id, { description })}
+              />
             )}
             {section === "params" && (
               <KeyValueTable
@@ -578,265 +466,27 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
               />
             )}
             {section === "body" && (
-              <div className="flex h-full flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(
-                      [
-                        ["none", "none"],
-                        ["formdata", "form-data"],
-                        ["urlencoded", "urlencoded"],
-                        ["raw", "raw"],
-                        ["binary", "binary"],
-                      ] as const
-                    ).map(([m, label]) => {
-                      const selected = bodyMode === m;
-                      return (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => {
-                            if (m === "none") setBodyConfig({ mode: "none" });
-                            else if (m === "raw")
-                              setBodyConfig({
-                                mode: "raw",
-                                language: rawLang || "json",
-                                content: rawBody,
-                              });
-                            else if (m === "urlencoded")
-                              setBodyConfig({ mode: "urlencoded", entries: urlEncoded });
-                            else if (m === "binary")
-                              setBodyConfig({
-                                mode: "binary",
-                                filePath: req.body.mode === "binary" ? req.body.filePath : "",
-                              });
-                            else setBodyConfig({ mode: "formdata", entries: formData });
-                          }}
-                          className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                            selected
-                              ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
-                              : "bg-[var(--vz-surface-subtle)] text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                    {bodyMode === "raw" && (
-                      <div className="relative shrink-0">
-                        <select
-                          aria-label="Raw body language"
-                          value={rawLang}
-                          onChange={(e) =>
-                            setBodyConfig({ mode: "raw", language: e.target.value, content: rawBody })
-                          }
-                          className="cursor-pointer appearance-none rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] pl-3 pr-7 py-1 font-mono text-[11px] font-semibold text-[var(--vz-text-primary)] outline-none"
-                        >
-                          <option value="json">JSON</option>
-                          <option value="text">Text</option>
-                          <option value="xml">XML</option>
-                          <option value="html">HTML</option>
-                          <option value="javascript">JavaScript</option>
-                        </select>
-                        <ChevronDown
-                          aria-hidden="true"
-                          className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--vz-text-muted)]"
-                          strokeWidth={2}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {bodyMode === "raw" && rawLang === "json" && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={handleBeautify}
-                        className="vz-btn-pill inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold"
-                      >
-                        <Wand2 className="h-3 w-3" strokeWidth={1.75} /> Beautify
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleMinify}
-                        className="vz-btn-pill inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-semibold"
-                      >
-                        Minify
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {bodyMode === "none" && (
-                  <div className="flex flex-1 items-center justify-center rounded-2xl border border-dashed border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] p-6 text-xs text-[var(--vz-text-muted)]">
-                    <p className="max-w-md text-center leading-relaxed">
-                      This request does not have a body. Select{" "}
-                      <strong className="font-semibold text-[var(--vz-text-secondary)]">
-                        raw (JSON / Text / XML)
-                      </strong>
-                      ,{" "}
-                      <strong className="font-semibold text-[var(--vz-text-secondary)]">
-                        form-data
-                      </strong>
-                      ,{" "}
-                      <strong className="font-semibold text-[var(--vz-text-secondary)]">
-                        urlencoded
-                      </strong>
-                      , or{" "}
-                      <strong className="font-semibold text-[var(--vz-text-secondary)]">
-                        binary
-                      </strong>{" "}
-                      above.
-                    </p>
-                  </div>
-                )}
-
-                {bodyMode === "raw" && (
-                  <CodeEditor
-                    ariaLabel="Raw request body"
-                    value={rawBody}
-                    onChange={(content) =>
-                      setBodyConfig({ mode: "raw", language: rawLang, content })
-                    }
-                    language={
-                      rawLang === "json"
-                        ? "json"
-                        : rawLang === "javascript"
-                          ? "javascript"
-                          : "text"
-                    }
-                    placeholder={'{\n  "filter": { "role": "maintainer", "active": true }\n}'}
-                    minHeight="120px"
-                  />
-                )}
-
-                {bodyMode === "binary" && (
-                  <div className="flex flex-col gap-2 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4 text-xs">
-                    <label
-                      htmlFor={`bin-path-${tab.id}`}
-                      className="font-semibold text-[var(--vz-text-primary)]"
-                    >
-                      Binary File Path
-                    </label>
-                    <input
-                      id={`bin-path-${tab.id}`}
-                      value={req.body.mode === "binary" ? req.body.filePath : ""}
-                      onChange={(e) => setBodyConfig({ mode: "binary", filePath: e.target.value })}
-                      placeholder="/path/to/payload.bin"
-                      className="h-9 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
-                    />
-                    <p className="text-[11px] text-[var(--vz-text-muted)]">
-                      Velloz streams the raw file bytes directly from disk in the Tauri desktop
-                      runtime.
-                    </p>
-                  </div>
-                )}
-
-                {bodyMode === "urlencoded" && (
-                  <KeyValueTable
-                    rows={urlEncoded}
-                    onChange={(entries) => setBodyConfig({ mode: "urlencoded", entries })}
-                  />
-                )}
-
-                {bodyMode === "formdata" && (
-                  <KeyValueTable
-                    rows={formData}
-                    onChange={(entries) => setBodyConfig({ mode: "formdata", entries })}
-                  />
-                )}
-              </div>
+              <HttpBodyTab
+                tabId={tab.id}
+                body={req.body}
+                bodyMode={bodyMode}
+                rawLang={rawLang}
+                rawBody={rawBody}
+                formData={formData}
+                urlEncoded={urlEncoded}
+                onChangeBody={setBodyConfig}
+                onBeautify={handleBeautify}
+                onMinify={handleMinify}
+              />
             )}
-
             {section === "scripts" && (
-              <div className="flex h-full flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-1 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setScriptPhase("pre")}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                        scriptPhase === "pre"
-                          ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
-                          : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
-                      }`}
-                    >
-                      <span>Pre-request</span>
-                      {req.preRequestScript.trim() && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setScriptPhase("post")}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                        scriptPhase === "post"
-                          ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
-                          : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
-                      }`}
-                    >
-                      <span>Post-response</span>
-                      {req.testScript.trim() && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      )}
-                    </button>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="mr-1 font-mono text-[10px] font-semibold text-[var(--vz-text-muted)]">
-                      vz snippets:
-                    </span>
-                    {(scriptPhase === "pre" ? VZ_PRE_SNIPPETS : VZ_POST_SNIPPETS).map((s) => (
-                      <button
-                        key={s.label}
-                        type="button"
-                        onClick={() => {
-                          if (scriptPhase === "pre") {
-                            const next = req.preRequestScript.trim()
-                              ? `${req.preRequestScript.trimEnd()}\n\n${s.code}`
-                              : s.code;
-                            updateTabRequest(tab.id, { preRequestScript: next });
-                          } else {
-                            const next = req.testScript.trim()
-                              ? `${req.testScript.trimEnd()}\n\n${s.code}`
-                              : s.code;
-                            updateTabRequest(tab.id, { testScript: next });
-                          }
-                        }}
-                        className="rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--vz-text-secondary)] transition-colors hover:border-[var(--vz-primary-brand)] hover:text-[var(--vz-primary)]"
-                      >
-                        + {s.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {scriptPhase === "pre" ? (
-                  <CodeEditor
-                    ariaLabel="Pre-request vz script"
-                    value={req.preRequestScript}
-                    onChange={(preRequestScript) => updateTabRequest(tab.id, { preRequestScript })}
-                    language="javascript"
-                    placeholder={
-                      "// Pre-request JavaScript using vz (or pm alias)\n// Example: vz.environment.set('nonce', String(Date.now()));"
-                    }
-                    minHeight="128px"
-                  />
-                ) : (
-                  <CodeEditor
-                    ariaLabel="Post-response vz script"
-                    value={req.testScript}
-                    onChange={(testScript) => updateTabRequest(tab.id, { testScript })}
-                    language="javascript"
-                    placeholder={
-                      "vz.test('Status code is 200', () => {\n  vz.expect(vz.response.code).to.eql(200);\n});"
-                    }
-                    minHeight="128px"
-                  />
-                )}
-              </div>
+              <HttpScriptsTab
+                preRequestScript={req.preRequestScript}
+                testScript={req.testScript}
+                onChangePre={(preRequestScript) => updateTabRequest(tab.id, { preRequestScript })}
+                onChangePost={(testScript) => updateTabRequest(tab.id, { testScript })}
+              />
             )}
-
             {section === "settings" && (
               <RequestSettingsTab
                 settings={req.settings}

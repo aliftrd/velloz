@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Pause, Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
 import { isTauriRuntime, listenEvent, startMockServer, stopMockServer } from "../../lib/tauri";
 import { methodBadgeStyle } from "../../lib/theme";
+import { isStandaloneCollection } from "../../store/defaults";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import { TAURI_EVENTS, type MockHitEvent, type MockServerStatus } from "../../types/velloz";
 import { PingoMascot } from "../shared/PingoMascot";
@@ -10,6 +11,7 @@ import { SidebarResizer } from "../shared/SidebarResizer";
 export function MocksView() {
   const { collections, activeWorkspaceId, sidebarWidth, addConsoleLog, requestConfirm } =
     useWorkbenchStore();
+  const mockableCollections = collections.filter((c) => !isStandaloneCollection(c));
   const [servers, setServers] = useState<MockServerStatus[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [paused, setPaused] = useState(false);
@@ -79,7 +81,7 @@ export function MocksView() {
       config: {
         id,
         workspaceId: activeWorkspaceId,
-        collectionId: collections[0]?.id ?? "",
+        collectionId: mockableCollections[0]?.id ?? "",
         name: `Local Mock #${servers.length + 1}`,
         port,
         delayMs: 0,
@@ -282,7 +284,7 @@ export function MocksView() {
                   onChange={(e) => updateSelectedConfig({ collectionId: e.target.value })}
                   className="h-10 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-xs font-semibold text-[var(--vz-text-primary)] outline-none"
                 >
-                  {collections.map((c) => (
+                  {mockableCollections.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
