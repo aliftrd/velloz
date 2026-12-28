@@ -1,5 +1,4 @@
 pub mod codegen;
-pub mod firebase;
 pub mod gitfolder;
 pub mod httpclient;
 pub mod importer;

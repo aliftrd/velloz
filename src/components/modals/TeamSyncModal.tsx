@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { GitBranch, Play, ShieldCheck, Square, Users, X } from "lucide-react";
+import { GitBranch, Play, Square, Users, X } from "lucide-react";
 import {
   exportWorkspaceGitFolder,
-  getFirebaseSecurityRules,
   importWorkspaceGitFolder,
   isTauriRuntime,
   startTeamServer,
@@ -17,7 +16,6 @@ export function TeamSyncModal() {
   const [port, setPort] = useState(3746);
   const [teamStatus, setTeamStatus] = useState<LocalTeamServerStatus | null>(null);
   const [repoRoot, setRepoRoot] = useState("");
-  const [rulesJson, setRulesJson] = useState("");
 
   useEffect(() => {
     if (!teamModalOpen) return;
@@ -60,7 +58,7 @@ export function TeamSyncModal() {
                 Team Sync &amp; Git Folder
               </h2>
               <p className="text-xs text-[var(--vz-text-muted)]">
-                Local-first collaboration, sanitized .velloz repo sync, and Firebase rules
+                Local-first collaboration and sanitized .velloz repo sync
               </p>
             </div>
           </div>
@@ -160,27 +158,6 @@ export function TeamSyncModal() {
                 Import
               </button>
             </div>
-          </section>
-
-          <section className="rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-[var(--vz-text-primary)]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
-                Firebase RTDB Security Rules
-              </h3>
-              <button
-                type="button"
-                onClick={async () => setRulesJson(await getFirebaseSecurityRules())}
-                className="vz-btn-pill h-8 px-3 text-xs"
-              >
-                Generate Rules
-              </button>
-            </div>
-            {rulesJson && (
-              <pre className="mt-3 max-h-36 overflow-auto rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-3 font-mono text-[11px] text-[var(--vz-text-primary)]">
-                {rulesJson}
-              </pre>
-            )}
           </section>
         </div>
 

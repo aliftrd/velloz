@@ -418,11 +418,6 @@ export async function stopTeamServer(): Promise<LocalTeamServerStatus> {
   return invoke<LocalTeamServerStatus>("stop_team_server");
 }
 
-export async function getFirebaseSecurityRules(): Promise<string> {
-  if (!isTauriRuntime()) return '{"rules":{}}';
-  return invoke<string>("get_firebase_security_rules");
-}
-
 export async function exportWorkspaceGitFolder(
   workspaceId: string,
   repoRoot: string,

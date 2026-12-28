@@ -1,6 +1,6 @@
 use crate::models::{Collection, Environment};
 use crate::storage::secrets::{sanitize_collection_for_sync, sanitize_environment_for_sync};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::fs;
 use std::path::Path;
 
@@ -27,7 +27,7 @@ pub fn export_to_git_folder(
     Ok(())
 }
 
-/// Reads collections & environments back from a repository `.velloz` folder.
+/// Reads and validates all files before returning so partial writes never occur.
 pub fn import_from_git_folder(repo_root: &Path) -> Result<(Vec<Collection>, Vec<Environment>)> {
     let dir = repo_root.join(".velloz");
     let mut collections = Vec::new();
@@ -35,26 +35,28 @@ pub fn import_from_git_folder(repo_root: &Path) -> Result<(Vec<Collection>, Vec<
 
     let col_dir = dir.join("collections");
     if col_dir.exists() {
-        for entry in fs::read_dir(col_dir)? {
+        for entry in fs::read_dir(&col_dir)? {
             let path = entry?.path();
             if path.extension().and_then(|e| e.to_str()) == Some("json") {
-                let raw = fs::read_to_string(&path)?;
-                if let Ok(col) = serde_json::from_str::<Collection>(&raw) {
-                    collections.push(col);
-                }
+                let raw = fs::read_to_string(&path)
+                    .with_context(|| format!("Failed to read {}", path.display()))?;
+                let col = serde_json::from_str::<Collection>(&raw)
+                    .with_context(|| format!("Failed to parse collection file {}", path.display()))?;
+                collections.push(col);
             }
         }
     }
 
     let env_dir = dir.join("environments");
     if env_dir.exists() {
-        for entry in fs::read_dir(env_dir)? {
+        for entry in fs::read_dir(&env_dir)? {
             let path = entry?.path();
             if path.extension().and_then(|e| e.to_str()) == Some("json") {
-                let raw = fs::read_to_string(&path)?;
-                if let Ok(env) = serde_json::from_str::<Environment>(&raw) {
-                    environments.push(env);
-                }
+                let raw = fs::read_to_string(&path)
+                    .with_context(|| format!("Failed to read {}", path.display()))?;
+                let env = serde_json::from_str::<Environment>(&raw)
+                    .with_context(|| format!("Failed to parse environment file {}", path.display()))?;
+                environments.push(env);
             }
         }
     }
@@ -88,6 +90,23 @@ mod tests {
         let (_, envs) = import_from_git_folder(&dir).unwrap();
         assert_eq!(envs.len(), 1);
         assert_eq!(envs[0].name, "Local");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn errors_with_filename_when_any_git_file_fails_to_parse() {
+        let dir = std::env::temp_dir().join(format!("velloz-git-bad-{}", Uuid::new_v4()));
+        fs::create_dir_all(dir.join(".velloz/collections")).unwrap();
+        fs::create_dir_all(dir.join(".velloz/environments")).unwrap();
+        let valid_env = Environment::new("ws-1", "Good");
+        export_to_git_folder(&dir, &[], &[valid_env]).unwrap();
+        fs::write(dir.join(".velloz/collections/broken-col.json"), "{not-json").unwrap();
+
+        let err = import_from_git_folder(&dir).unwrap_err().to_string();
+        assert!(
+            err.contains("broken-col.json"),
+            "error must name failing file, got: {err}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

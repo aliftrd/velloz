@@ -121,7 +121,6 @@ pub fn run() {
             integrations::get_team_server_status,
             integrations::start_team_server,
             integrations::stop_team_server,
-            integrations::get_firebase_security_rules,
             integrations::export_workspace_git_folder,
             integrations::import_workspace_git_folder,
             integrations::check_ota_update,

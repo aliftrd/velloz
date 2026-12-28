@@ -1,11 +1,13 @@
 use crate::state::AppState;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
-use velloz_core::firebase::generate_security_rules;
 use velloz_core::gitfolder::sync::{export_to_git_folder, import_from_git_folder};
 use velloz_core::mcpserver::McpServerStatus;
 use velloz_core::models::McpSettings;
 use velloz_core::ota::{OtaUpdateInfo, check_for_update};
+use velloz_core::storage::secrets::{
+    merge_collection_preserve_local, merge_environment_preserve_local,
+};
 use velloz_core::teamserver::LocalTeamServerStatus;
 
 #[tauri::command]
@@ -49,11 +51,6 @@ pub fn stop_team_server(state: State<'_, AppState>) -> LocalTeamServerStatus {
 }
 
 #[tauri::command]
-pub fn get_firebase_security_rules() -> String {
-    generate_security_rules()
-}
-
-#[tauri::command]
 pub fn export_workspace_git_folder(
     state: State<'_, AppState>,
     workspace_id: String,
@@ -78,13 +75,27 @@ pub fn import_workspace_git_folder(
     let (cols, envs) =
         import_from_git_folder(&PathBuf::from(repo_root)).map_err(|e| e.to_string())?;
     let store = state.store.lock().map_err(|e| e.to_string())?;
+    let local_cols = store
+        .list_collections(&workspace_id)
+        .map_err(|e| e.to_string())?;
+    let local_envs = store
+        .list_environments(&workspace_id)
+        .map_err(|e| e.to_string())?;
     for mut c in cols.clone() {
         c.workspace_id = workspace_id.clone();
-        store.upsert_collection(c).map_err(|e| e.to_string())?;
+        let merged = match local_cols.iter().find(|loc| loc.id == c.id) {
+            Some(loc) => merge_collection_preserve_local(loc, &c),
+            None => c,
+        };
+        store.upsert_collection(merged).map_err(|e| e.to_string())?;
     }
     for mut e in envs.clone() {
         e.workspace_id = workspace_id.clone();
-        store.upsert_environment(e).map_err(|e| e.to_string())?;
+        let merged = match local_envs.iter().find(|loc| loc.id == e.id) {
+            Some(loc) => merge_environment_preserve_local(loc, &e),
+            None => e,
+        };
+        store.upsert_environment(merged).map_err(|e| e.to_string())?;
     }
     Ok((cols.len(), envs.len()))
 }
