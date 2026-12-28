@@ -8,7 +8,13 @@ import {
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { Compartment, EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
+import {
+  Compartment,
+  EditorState,
+  RangeSetBuilder,
+  Text,
+  type Extension,
+} from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -16,6 +22,7 @@ import {
   EditorView,
   highlightActiveLine,
   hoverTooltip,
+  keymap,
   lineNumbers,
   placeholder as cmPlaceholder,
   ViewPlugin,
@@ -366,6 +373,17 @@ function languageExtension(language: CodeEditorLanguage): Extension {
   return [];
 }
 
+function insertSingleNewline(view: EditorView): boolean {
+  if (view.state.readOnly) return true;
+  view.dispatch(
+    view.state.update(view.state.replaceSelection(Text.of(["", ""])), {
+      scrollIntoView: true,
+      userEvent: "input",
+    }),
+  );
+  return true;
+}
+
 export function CodeEditor({
   value,
   onChange,
@@ -483,6 +501,7 @@ export function CodeEditor({
           closeOnBlur: true,
           icons: false,
         }),
+        keymap.of([{ key: "Enter", run: insertSingleNewline, shift: insertSingleNewline }]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChangeRef.current(update.state.doc.toString());
