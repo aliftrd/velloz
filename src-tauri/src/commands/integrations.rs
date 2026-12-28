@@ -8,7 +8,6 @@ use velloz_core::ota::{OtaUpdateInfo, check_for_update};
 use velloz_core::storage::secrets::{
     merge_collection_preserve_local, merge_environment_preserve_local,
 };
-use velloz_core::teamserver::LocalTeamServerStatus;
 
 #[tauri::command]
 pub fn get_mcp_status(state: State<'_, AppState>) -> McpServerStatus {
@@ -26,28 +25,6 @@ pub async fn start_mcp_server(
 #[tauri::command]
 pub fn stop_mcp_server(state: State<'_, AppState>) -> Result<McpServerStatus, String> {
     state.mcp.stop().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn get_team_server_status(state: State<'_, AppState>) -> LocalTeamServerStatus {
-    state.team_server.status()
-}
-
-#[tauri::command]
-pub async fn start_team_server(
-    state: State<'_, AppState>,
-    port: u16,
-) -> Result<LocalTeamServerStatus, String> {
-    state
-        .team_server
-        .start(port)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn stop_team_server(state: State<'_, AppState>) -> LocalTeamServerStatus {
-    state.team_server.stop()
 }
 
 #[tauri::command]

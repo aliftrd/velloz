@@ -12,7 +12,6 @@ use velloz_core::mockserver::MockServerManager;
 use velloz_core::realtime::RealtimeManager;
 use velloz_core::runner::CollectionRunner;
 use velloz_core::storage::LocalStore;
-use velloz_core::teamserver::TeamServerManager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -58,7 +57,6 @@ pub fn run() {
                 mocks,
                 realtime,
                 mcp,
-                team_server: TeamServerManager::new(),
             });
             Ok(())
         })
@@ -118,9 +116,6 @@ pub fn run() {
             integrations::get_mcp_status,
             integrations::start_mcp_server,
             integrations::stop_mcp_server,
-            integrations::get_team_server_status,
-            integrations::start_team_server,
-            integrations::stop_team_server,
             integrations::export_workspace_git_folder,
             integrations::import_workspace_git_folder,
             integrations::check_ota_update,

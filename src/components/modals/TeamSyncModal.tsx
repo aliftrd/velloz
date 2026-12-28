@@ -1,20 +1,14 @@
 import { useEffect, useState } from "react";
-import { GitBranch, Play, Square, Users, X } from "lucide-react";
+import { GitBranch, Users, X } from "lucide-react";
 import {
   exportWorkspaceGitFolder,
   importWorkspaceGitFolder,
-  isTauriRuntime,
-  startTeamServer,
-  stopTeamServer,
-  type LocalTeamServerStatus,
 } from "../../lib/tauri";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 
 export function TeamSyncModal() {
   const { teamModalOpen, setTeamModalOpen, activeWorkspaceId, addConsoleLog } =
     useWorkbenchStore();
-  const [port, setPort] = useState(3746);
-  const [teamStatus, setTeamStatus] = useState<LocalTeamServerStatus | null>(null);
   const [repoRoot, setRepoRoot] = useState("");
 
   useEffect(() => {
@@ -27,15 +21,6 @@ export function TeamSyncModal() {
   }, [teamModalOpen, setTeamModalOpen]);
 
   if (!teamModalOpen) return null;
-
-  const toggleTeamServer = async () => {
-    if (!isTauriRuntime()) {
-      addConsoleLog("info", "Embedded Team Server runs inside the Tauri desktop app.");
-      return;
-    }
-    const next = teamStatus?.running ? await stopTeamServer() : await startTeamServer(port);
-    setTeamStatus(next);
-  };
 
   return (
     <div
@@ -73,56 +58,6 @@ export function TeamSyncModal() {
         </div>
 
         <div className="flex flex-col gap-4 p-6 text-xs">
-          <section className="rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
-            <div className="mb-2.5 flex items-center justify-between">
-              <h3 className="text-[13px] font-bold text-[var(--vz-text-primary)]">
-                Embedded Team Server
-              </h3>
-              <span
-                className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                style={
-                  teamStatus?.running
-                    ? { backgroundColor: "var(--vz-success-bg)", color: "var(--vz-success-fg)" }
-                    : { backgroundColor: "var(--vz-surface)", color: "var(--vz-text-muted)" }
-                }
-              >
-                {teamStatus?.running ? "Running" : "Stopped"}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                value={port}
-                onChange={(e) => setPort(Number(e.target.value))}
-                className="h-9 w-24 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none"
-              />
-              <button
-                type="button"
-                onClick={toggleTeamServer}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
-                  teamStatus?.running ? "" : "vz-btn-primary"
-                }`}
-                style={
-                  teamStatus?.running
-                    ? { backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }
-                    : undefined
-                }
-              >
-                {teamStatus?.running ? (
-                  <Square className="h-3.5 w-3.5" strokeWidth={1.75} />
-                ) : (
-                  <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
-                )}
-                {teamStatus?.running ? "Stop Server" : "Start Embedded Server"}
-              </button>
-              {teamStatus?.running && (
-                <span className="truncate font-mono text-[11px] text-[var(--vz-text-secondary)]">
-                  {teamStatus.listenUrl}
-                </span>
-              )}
-            </div>
-          </section>
-
           <section className="rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
             <h3 className="mb-2.5 flex items-center gap-1.5 text-[13px] font-bold text-[var(--vz-text-primary)]">
               <GitBranch className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />

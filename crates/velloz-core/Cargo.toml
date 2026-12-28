@@ -30,3 +30,5 @@ rand.workspace = true
 regex.workspace = true
 url.workspace = true
 boa_engine.workspace = true
+rusqlite.workspace = true
+keyring.workspace = true

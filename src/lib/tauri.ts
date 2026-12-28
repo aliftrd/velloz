@@ -396,28 +396,6 @@ export async function stopMcpServer(): Promise<McpServerStatus> {
   return invoke<McpServerStatus>("stop_mcp_server");
 }
 
-export interface LocalTeamServerStatus {
-  running: boolean;
-  port: number;
-  listenUrl: string;
-  lanUrls: string[];
-}
-
-export async function getTeamServerStatus(): Promise<LocalTeamServerStatus> {
-  if (!isTauriRuntime()) {
-    return { running: false, port: 3746, listenUrl: "", lanUrls: [] };
-  }
-  return invoke<LocalTeamServerStatus>("get_team_server_status");
-}
-
-export async function startTeamServer(port: number): Promise<LocalTeamServerStatus> {
-  return invoke<LocalTeamServerStatus>("start_team_server", { port });
-}
-
-export async function stopTeamServer(): Promise<LocalTeamServerStatus> {
-  return invoke<LocalTeamServerStatus>("stop_team_server");
-}
-
 export async function exportWorkspaceGitFolder(
   workspaceId: string,
   repoRoot: string,
