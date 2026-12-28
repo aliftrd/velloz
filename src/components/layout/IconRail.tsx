@@ -10,6 +10,7 @@ import {
   Server,
   Settings,
   Sun,
+  Workflow,
 } from "lucide-react";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type { SidebarView } from "../../types/velloz";
@@ -17,6 +18,7 @@ import { PingoMascot } from "../shared/PingoMascot";
 
 const NAV_ITEMS: { id: SidebarView; label: string; icon: typeof Folder }[] = [
   { id: "collections", label: "Collections", icon: Folder },
+  { id: "flows", label: "Flows", icon: Workflow },
   { id: "environments", label: "Environments", icon: Layers },
   { id: "mocks", label: "Mocks", icon: Server },
   { id: "history", label: "History", icon: Clock },
@@ -36,7 +38,9 @@ export function IconRail() {
   } = useWorkbenchStore();
 
   const hasCollapsibleSidebar =
-    activeSidebarView === "collections" || activeSidebarView === "runner";
+    activeSidebarView === "collections" ||
+    activeSidebarView === "flows" ||
+    activeSidebarView === "runner";
 
   return (
     <aside

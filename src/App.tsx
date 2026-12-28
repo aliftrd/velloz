@@ -19,6 +19,7 @@ import { PingoMascot } from "./components/shared/PingoMascot";
 import { SidebarResizer } from "./components/shared/SidebarResizer";
 import { ToastContainer } from "./components/shared/ToastContainer";
 import { CollectionTree } from "./components/sidebar/CollectionTree";
+import { FlowsView } from "./components/flows/FlowsView";
 import { EnvironmentsView } from "./components/views/EnvironmentsView";
 import { HistoryView } from "./components/views/HistoryView";
 import { McpView } from "./components/views/McpView";
@@ -32,6 +33,7 @@ import { useShortcuts } from "./hooks/useShortcuts";
 import { listenEvent } from "./lib/tauri";
 import { applyTheme } from "./lib/theme";
 import { useWorkbenchStore } from "./store/useWorkbenchStore";
+import { TAURI_EVENTS, type MockHitEvent } from "./types/velloz";
 
 export function App() {
   const {
@@ -83,6 +85,9 @@ export function App() {
       } else if (s.activeSidebarView === "collections" && s.activeTabId) {
         s.saveTabToCollection(s.activeTabId);
       }
+    }).then((fn) => unsubs.push(fn));
+    void listenEvent<MockHitEvent>(TAURI_EVENTS.MOCK_HIT, (hit) => {
+      useWorkbenchStore.getState().appendMockHit(hit);
     }).then((fn) => unsubs.push(fn));
     return () => {
       for (const fn of unsubs) fn();
@@ -174,6 +179,7 @@ export function App() {
             </div>
           )}
 
+          {activeSidebarView === "flows" && <FlowsView />}
           {activeSidebarView === "environments" && <EnvironmentsView />}
           {activeSidebarView === "mocks" && <MocksView />}
           {activeSidebarView === "history" && <HistoryView />}

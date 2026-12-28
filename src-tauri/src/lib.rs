@@ -88,6 +88,9 @@ pub fn run() {
             storage::clear_history,
             storage::load_session,
             storage::save_session,
+            storage::load_flows,
+            storage::save_flow,
+            storage::delete_flow,
             // Request & realtime commands
             requests::send_http_request,
             requests::introspect_graphql,
@@ -107,6 +110,7 @@ pub fn run() {
             automation::stop_collection_run,
             automation::list_collection_runs,
             automation::list_mock_servers,
+            automation::save_mock_server,
             automation::start_mock_server,
             automation::stop_mock_server,
             automation::delete_mock_server,

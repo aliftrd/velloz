@@ -1,77 +1,96 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Pause, Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
-import { isTauriRuntime, listenEvent, startMockServer, stopMockServer } from "../../lib/tauri";
+import {
+  isTauriRuntime,
+  saveMockServer,
+  startMockServer,
+  stopMockServer,
+} from "../../lib/tauri";
 import { methodBadgeStyle } from "../../lib/theme";
 import { isStandaloneCollection } from "../../store/defaults";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
-import { TAURI_EVENTS, type MockHitEvent, type MockServerStatus } from "../../types/velloz";
+import type { MockServerStatus } from "../../types/velloz";
 import { PingoMascot } from "../shared/PingoMascot";
 import { SidebarResizer } from "../shared/SidebarResizer";
 
 export function MocksView() {
-  const { collections, activeWorkspaceId, sidebarWidth, addConsoleLog, requestConfirm } =
-    useWorkbenchStore();
+  const {
+    collections,
+    activeWorkspaceId,
+    sidebarWidth,
+    addConsoleLog,
+    requestConfirm,
+    mockServers,
+    selectedMockId,
+    mockHits,
+    mockHitsPaused,
+    setSelectedMockId,
+    upsertMockServer,
+    updateMockServerConfig,
+    refreshMockServers,
+    setMockHitsPaused,
+    clearMockHits,
+  } = useWorkbenchStore();
   const mockableCollections = collections.filter((c) => !isStandaloneCollection(c));
-  const [servers, setServers] = useState<MockServerStatus[]>([]);
-  const [selectedId, setSelectedId] = useState<string>("");
-  const [paused, setPaused] = useState(false);
-  const [hits, setHits] = useState<MockHitEvent[]>([]);
+  const servers = mockServers;
+  const selected = servers.find((s) => s.config.id === selectedMockId) ?? servers[0];
+  const hits = mockHits;
+  const paused = mockHitsPaused;
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    void listenEvent<MockHitEvent>(TAURI_EVENTS.MOCK_HIT, (hit) => {
-      setHits((prev) => (paused ? prev : [hit, ...prev].slice(0, 100)));
-    }).then((fn) => {
-      unlisten = fn;
-    });
-    return () => unlisten?.();
-  }, [paused]);
+    void refreshMockServers();
+  }, [activeWorkspaceId, refreshMockServers]);
 
-  const selected = servers.find((s) => s.config.id === selectedId) ?? servers[0];
+  const persistConfig = (config: MockServerStatus["config"]) => {
+    void saveMockServer(config);
+  };
 
   const updateSelectedConfig = (patch: Partial<MockServerStatus["config"]>) => {
     if (!selected) return;
-    setServers((prev) =>
-      prev.map((s) =>
-        s.config.id === selected.config.id
-          ? {
-              ...s,
-              config: { ...s.config, ...patch },
-              baseUrl: `http://127.0.0.1:${patch.port ?? s.config.port}`,
-            }
-          : s,
-      ),
-    );
+    updateMockServerConfig(selected.config.id, patch);
+    persistConfig({ ...selected.config, ...patch });
   };
 
-  const handleToggleRun = async () => {
+  const startSelected = async () => {
     if (!selected) return;
-    if (selected.running) {
-      await stopMockServer(selected.config.id);
-      setServers((prev) =>
-        prev.map((s) => (s.config.id === selected.config.id ? { ...s, running: false } : s)),
-      );
-      addConsoleLog("info", `Stopped mock server "${selected.config.name}".`);
-      return;
-    }
+    persistConfig(selected.config);
 
     if (!isTauriRuntime()) {
-      setServers((prev) =>
-        prev.map((s) => (s.config.id === selected.config.id ? { ...s, running: true } : s)),
-      );
+      upsertMockServer({ ...selected, running: true });
       addConsoleLog("info", `Mock server preview active at ${selected.baseUrl}.`);
       return;
     }
 
     try {
       const status = await startMockServer(selected.config);
-      setServers((prev) =>
-        prev.map((s) => (s.config.id === selected.config.id ? status : s)),
-      );
+      upsertMockServer(status);
       addConsoleLog("info", `Mock server running at ${status.baseUrl}`);
     } catch (e) {
       addConsoleLog("error", e instanceof Error ? e.message : String(e));
     }
+  };
+
+  const stopSelected = async () => {
+    if (!selected) return;
+    await stopMockServer(selected.config.id);
+    upsertMockServer({ ...selected, running: false });
+    addConsoleLog("info", `Stopped mock server "${selected.config.name}".`);
+  };
+
+  const handleToggleRun = async () => {
+    if (!selected) return;
+    if (selected.running) {
+      await stopSelected();
+      return;
+    }
+    await startSelected();
+  };
+
+  const handleRestart = async () => {
+    if (!selected?.running) return;
+    await stopMockServer(selected.config.id);
+    upsertMockServer({ ...selected, running: false });
+    await startSelected();
   };
 
   const handleAddMock = () => {
@@ -90,8 +109,9 @@ export function MocksView() {
       running: false,
       baseUrl: `http://127.0.0.1:${port}`,
     };
-    setServers((prev) => [...prev, next]);
-    setSelectedId(id);
+    upsertMockServer(next);
+    setSelectedMockId(id);
+    persistConfig(next.config);
   };
 
   return (
@@ -124,7 +144,7 @@ export function MocksView() {
                 <button
                   key={srv.config.id}
                   type="button"
-                  onClick={() => setSelectedId(srv.config.id)}
+                  onClick={() => setSelectedMockId(srv.config.id)}
                   className={`flex flex-col gap-1 rounded-2xl p-3 text-left transition-colors ${
                     active
                       ? "bg-[var(--vz-primary-soft)]"
@@ -243,7 +263,7 @@ export function MocksView() {
                 {selected.running && (
                   <button
                     type="button"
-                    onClick={() => void handleToggleRun()}
+                    onClick={() => void handleRestart()}
                     className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
                   >
                     <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} /> Restart Server
@@ -356,7 +376,7 @@ export function MocksView() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setPaused((p) => !p)}
+                  onClick={() => setMockHitsPaused(!paused)}
                   className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
                 >
                   <Pause className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -370,7 +390,7 @@ export function MocksView() {
                       title: "Clear mock hit log?",
                       message: `Remove all ${hits.length} recorded mock server hits?`,
                       confirmLabel: "Clear Log",
-                      onConfirm: () => setHits([]),
+                      onConfirm: () => clearMockHits(),
                     });
                   }}
                   className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"

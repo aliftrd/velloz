@@ -6,6 +6,7 @@ import {
   createWorkspace as tauriCreateWorkspace,
   deleteCollection as tauriDeleteCollection,
   deleteEnvironment as tauriDeleteEnvironment,
+  deleteFlow as tauriDeleteFlow,
   deleteHistoryEntry as tauriDeleteHistoryEntry,
   deleteWorkspace as tauriDeleteWorkspace,
   isTauriRuntime,
@@ -13,11 +14,14 @@ import {
   listCookies as tauriListCookies,
   listEnvironments as tauriListEnvironments,
   listHistory as tauriListHistory,
+  listMockServers as tauriListMockServers,
   listWorkspaces as tauriListWorkspaces,
+  loadFlows as tauriLoadFlows,
   loadGlobals as tauriLoadGlobals,
   renameWorkspace as tauriRenameWorkspace,
   saveCollection,
   saveEnvironment,
+  saveFlow as tauriSaveFlow,
   saveGlobals as tauriSaveGlobals,
   setAlwaysOnTop,
 } from "../lib/tauri";
@@ -27,8 +31,10 @@ import {
   type CookieItem,
   type EnvVariable,
   type Environment,
+  type FlowDocument,
   type Folder,
   type HistoryEntry,
+  type MockServerStatus,
   type RequestItem,
   type ResponseLayout,
   type SidebarView,
@@ -117,11 +123,17 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   ],
   activeWorkspaceId: "ws-default",
   collections: [],
+  flows: [],
+  activeFlowId: null,
   environments: [],
   globals: [],
   activeEnvironmentId: null,
   history: [],
   cookies: [],
+  mockServers: [],
+  selectedMockId: "",
+  mockHits: [],
+  mockHitsPaused: false,
   activeSidebarView: "collections",
   expandedCols: [],
   expandedFolders: [],
@@ -179,11 +191,15 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         workspaces: Workspace[];
         activeWorkspaceId: string;
         collections: Collection[];
+        flows: FlowDocument[];
+        activeFlowId: string | null;
         environments: Environment[];
         globals: EnvVariable[];
         activeEnvironmentId: string | null;
         history: HistoryEntry[];
         cookies: CookieItem[];
+        mockServers: MockServerStatus[];
+        selectedMockId: string;
         activeSidebarView: SidebarView;
         expandedCols: string[];
         expandedFolders: string[];
@@ -211,12 +227,17 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
             : s.workspaces,
         activeWorkspaceId: saved.activeWorkspaceId ?? s.activeWorkspaceId,
         collections: Array.isArray(saved.collections) ? saved.collections : s.collections,
+        flows: Array.isArray(saved.flows) ? saved.flows : s.flows,
+        activeFlowId: saved.activeFlowId !== undefined ? saved.activeFlowId : s.activeFlowId,
         environments: Array.isArray(saved.environments) ? saved.environments : s.environments,
         globals: Array.isArray(saved.globals) ? saved.globals : s.globals,
         activeEnvironmentId:
           saved.activeEnvironmentId !== undefined ? saved.activeEnvironmentId : s.activeEnvironmentId,
         history: Array.isArray(saved.history) ? saved.history : s.history,
         cookies: Array.isArray(saved.cookies) ? saved.cookies : s.cookies,
+        mockServers: Array.isArray(saved.mockServers) ? saved.mockServers : s.mockServers,
+        selectedMockId:
+          typeof saved.selectedMockId === "string" ? saved.selectedMockId : s.selectedMockId,
         activeSidebarView: saved.activeSidebarView ?? s.activeSidebarView,
         expandedCols: Array.isArray(saved.expandedCols) ? saved.expandedCols : s.expandedCols,
         expandedFolders: Array.isArray(saved.expandedFolders)
@@ -246,13 +267,16 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         ? cur.activeWorkspaceId
         : workspaces[0].id;
 
-      let [collections, environments, globals, history, cookies] = await Promise.all([
-        tauriListCollections(wsId),
-        tauriListEnvironments(wsId),
-        tauriLoadGlobals(wsId),
-        tauriListHistory(wsId),
-        tauriListCookies(),
-      ]);
+      let [collections, environments, globals, history, cookies, flows, mockServers] =
+        await Promise.all([
+          tauriListCollections(wsId),
+          tauriListEnvironments(wsId),
+          tauriLoadGlobals(wsId),
+          tauriListHistory(wsId),
+          tauriListCookies(),
+          tauriLoadFlows(wsId),
+          tauriListMockServers(wsId),
+        ]);
 
       // One-time migration if data was previously written under "ws-default"
       if (wsId !== "ws-default" && collections.length === 0 && environments.length === 0) {
@@ -286,10 +310,18 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         workspaces,
         activeWorkspaceId: wsId,
         collections,
+        flows,
+        activeFlowId: flows.some((f) => f.id === s.activeFlowId)
+          ? s.activeFlowId
+          : (flows[0]?.id ?? null),
         environments,
         globals,
         history,
         cookies,
+        mockServers,
+        selectedMockId: mockServers.some((m) => m.config.id === s.selectedMockId)
+          ? s.selectedMockId
+          : (mockServers[0]?.config.id ?? ""),
         activeEnvironmentId: environments.some((e) => e.id === s.activeEnvironmentId)
           ? s.activeEnvironmentId
           : (environments[0]?.id ?? null),
@@ -315,11 +347,15 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           workspaces: s.workspaces,
           activeWorkspaceId: s.activeWorkspaceId,
           collections: s.collections,
+          flows: s.flows,
+          activeFlowId: s.activeFlowId,
           environments: s.environments,
           globals: s.globals,
           activeEnvironmentId: s.activeEnvironmentId,
           history: s.history.slice(0, 100),
           cookies: s.cookies,
+          mockServers: s.mockServers,
+          selectedMockId: s.selectedMockId,
           activeSidebarView: s.activeSidebarView,
           expandedCols: s.expandedCols,
           expandedFolders: s.expandedFolders,
@@ -340,17 +376,24 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     if (isTauriRuntime()) {
       void (async () => {
         try {
-          const [collections, environments, globals, history] = await Promise.all([
+          const [collections, environments, globals, history, flows, mockServers] = await Promise.all([
             tauriListCollections(workspaceId),
             tauriListEnvironments(workspaceId),
             tauriLoadGlobals(workspaceId),
             tauriListHistory(workspaceId),
+            tauriLoadFlows(workspaceId),
+            tauriListMockServers(workspaceId),
           ]);
           set({
             collections,
+            flows,
+            activeFlowId: flows[0]?.id ?? null,
             environments,
             globals,
             history,
+            mockServers,
+            selectedMockId: mockServers[0]?.config.id ?? "",
+            mockHits: [],
             activeEnvironmentId: environments[0]?.id ?? null,
           });
         } catch {
@@ -372,6 +415,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           environments: [],
           globals: [],
           history: [],
+          mockServers: [],
+          selectedMockId: "",
+          mockHits: [],
           activeEnvironmentId: null,
           tabs: [],
           activeTabId: null,
@@ -1491,6 +1537,181 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   },
 
   setCookies: (cookies) => set({ cookies }),
+
+  setMockServers: (mockServers) =>
+    set((s) => ({
+      mockServers,
+      selectedMockId: mockServers.some((m) => m.config.id === s.selectedMockId)
+        ? s.selectedMockId
+        : (mockServers[0]?.config.id ?? ""),
+    })),
+  setSelectedMockId: (selectedMockId) => set({ selectedMockId }),
+  upsertMockServer: (server) =>
+    set((s) => {
+      const exists = s.mockServers.some((m) => m.config.id === server.config.id);
+      return {
+        mockServers: exists
+          ? s.mockServers.map((m) => (m.config.id === server.config.id ? server : m))
+          : [...s.mockServers, server],
+        selectedMockId: s.selectedMockId || server.config.id,
+      };
+    }),
+  updateMockServerConfig: (mockId, patch) =>
+    set((s) => ({
+      mockServers: s.mockServers.map((m) =>
+        m.config.id === mockId
+          ? {
+              ...m,
+              config: { ...m.config, ...patch },
+              baseUrl: `http://127.0.0.1:${patch.port ?? m.config.port}`,
+            }
+          : m,
+      ),
+    })),
+  refreshMockServers: async () => {
+    if (!isTauriRuntime()) return;
+    try {
+      const listed = await tauriListMockServers(get().activeWorkspaceId);
+      set((s) => {
+        const remoteIds = new Set(listed.map((m) => m.config.id));
+        const localOnly = s.mockServers.filter((m) => !remoteIds.has(m.config.id));
+        const mockServers = [...listed, ...localOnly];
+        return {
+          mockServers,
+          selectedMockId: mockServers.some((m) => m.config.id === s.selectedMockId)
+            ? s.selectedMockId
+            : (mockServers[0]?.config.id ?? ""),
+        };
+      });
+    } catch {
+      // keep in-memory mock servers if the backend list fails
+    }
+  },
+  appendMockHit: (hit) =>
+    set((s) => (s.mockHitsPaused ? s : { mockHits: [hit, ...s.mockHits].slice(0, 100) })),
+  setMockHitsPaused: (mockHitsPaused) => set({ mockHitsPaused }),
+  clearMockHits: () => set({ mockHits: [] }),
+
+  setActiveFlow: (flowId) => set({ activeFlowId: flowId }),
+
+  createFlow: (name) => {
+    const trimmed = name?.trim() || "Untitled Flow";
+    const flow: FlowDocument = {
+      id: uid("flow"),
+      workspaceId: get().activeWorkspaceId,
+      name: trimmed,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [
+        {
+          id: uid("fnode"),
+          kind: "start",
+          title: "Start",
+          x: 80,
+          y: 192,
+          config: {},
+        },
+      ],
+      edges: [],
+      syncExtractedToEnv: false,
+      updatedAt: new Date().toISOString(),
+    };
+    void tauriSaveFlow(flow);
+    set((s) => ({
+      flows: [...s.flows, flow],
+      activeFlowId: flow.id,
+    }));
+    get().showToast(`Created flow "${trimmed}"`, "success");
+    return flow;
+  },
+
+  renameFlow: (flowId, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    set((s) => ({
+      flows: s.flows.map((f) => {
+        if (f.id !== flowId) return f;
+        const updated: FlowDocument = {
+          ...f,
+          name: trimmed,
+          updatedAt: new Date().toISOString(),
+        };
+        void tauriSaveFlow(updated);
+        return updated;
+      }),
+    }));
+  },
+
+  duplicateFlow: (flowId) => {
+    const src = get().flows.find((f) => f.id === flowId);
+    if (!src) return null;
+    const nodeIdMap = new Map<string, string>();
+    const nodes = src.nodes.map((n) => {
+      const nextId = uid("fnode");
+      nodeIdMap.set(n.id, nextId);
+      return {
+        ...n,
+        id: nextId,
+        config: {
+          ...n.config,
+          inlineRequest: n.config.inlineRequest
+            ? cloneRequestItem(n.config.inlineRequest, false)
+            : n.config.inlineRequest,
+          mappings: n.config.mappings?.map((m) => ({ ...m, id: uid("fmap") })),
+        },
+      };
+    });
+    const edges = src.edges.map((e) => ({
+      ...e,
+      id: uid("fedge"),
+      sourceNodeId: nodeIdMap.get(e.sourceNodeId) ?? e.sourceNodeId,
+      targetNodeId: nodeIdMap.get(e.targetNodeId) ?? e.targetNodeId,
+    }));
+    const copy: FlowDocument = {
+      ...src,
+      id: uid("flow"),
+      name: `${src.name} (Copy)`,
+      nodes,
+      edges,
+      updatedAt: new Date().toISOString(),
+    };
+    void tauriSaveFlow(copy);
+    set((s) => ({
+      flows: [...s.flows, copy],
+      activeFlowId: copy.id,
+    }));
+    get().showToast(`Duplicated flow "${src.name}"`, "success");
+    return copy;
+  },
+
+  deleteFlow: (flowId) => {
+    const wsId = get().activeWorkspaceId;
+    const target = get().flows.find((f) => f.id === flowId);
+    void tauriDeleteFlow(wsId, flowId);
+    set((s) => {
+      const next = s.flows.filter((f) => f.id !== flowId);
+      return {
+        flows: next,
+        activeFlowId: s.activeFlowId === flowId ? (next[0]?.id ?? null) : s.activeFlowId,
+      };
+    });
+    if (target) {
+      get().showToast(`Deleted flow "${target.name}"`, "info");
+    }
+  },
+
+  updateFlow: (flowId, updater) => {
+    set((s) => ({
+      flows: s.flows.map((f) => {
+        if (f.id !== flowId) return f;
+        const updated: FlowDocument = {
+          ...updater(f),
+          updatedAt: new Date().toISOString(),
+        };
+        void tauriSaveFlow(updated);
+        return updated;
+      }),
+    }));
+  },
 
   setActiveSidebarView: (view) => set({ activeSidebarView: view }),
 

@@ -1,6 +1,6 @@
 use crate::models::{
-    AppSettings, Collection, CookieItem, EnvVariable, Environment, HistoryEntry, McpSettings,
-    MockServerConfig, RunnerSummary, WorkbenchSession, Workspace,
+    AppSettings, Collection, CookieItem, EnvVariable, Environment, FlowDocument, HistoryEntry,
+    McpSettings, MockServerConfig, RunnerSummary, WorkbenchSession, Workspace,
 };
 use anyhow::{Context, Result};
 use serde::{Serialize, de::DeserializeOwned};
@@ -127,6 +127,31 @@ impl LocalStore {
             &format!("workspaces/{workspace_id}/collections.json"),
             &collections,
         )
+    }
+
+    pub fn list_flows(&self, workspace_id: &str) -> Result<Vec<FlowDocument>> {
+        self.read_json(&format!("workspaces/{workspace_id}/flows.json"))
+    }
+
+    pub fn upsert_flow(&self, flow: FlowDocument) -> Result<FlowDocument> {
+        let mut flows = self.list_flows(&flow.workspace_id)?;
+        if let Some(existing) = flows.iter_mut().find(|f| f.id == flow.id) {
+            *existing = flow.clone();
+        } else {
+            flows.push(flow.clone());
+        }
+        self.save_flows(&flow.workspace_id, &flows)?;
+        Ok(flow)
+    }
+
+    pub fn delete_flow(&self, workspace_id: &str, flow_id: &str) -> Result<()> {
+        let mut flows = self.list_flows(workspace_id)?;
+        flows.retain(|f| f.id != flow_id);
+        self.save_flows(workspace_id, &flows)
+    }
+
+    pub fn save_flows(&self, workspace_id: &str, flows: &[FlowDocument]) -> Result<()> {
+        self.write_json(&format!("workspaces/{workspace_id}/flows.json"), &flows)
     }
 
     pub fn list_environments(&self, workspace_id: &str) -> Result<Vec<Environment>> {
@@ -347,6 +372,96 @@ mod tests {
 
         // Reject empty name
         assert!(store.rename_workspace(&ws1_id, "   ").is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn persists_updates_and_deletes_flows() {
+        use crate::models::{
+            BodyConfig, FlowDocument, FlowEdge, FlowNode, FlowNodeConfig, FlowNodeKind,
+            FlowViewport, HttpMethod, KeyValue, RequestItem,
+        };
+
+        let dir = std::env::temp_dir().join(format!("velloz-flow-test-{}", Uuid::new_v4()));
+        let store = LocalStore::open_at(&dir).unwrap();
+        let ws_id = store.list_workspaces().unwrap()[0].id.clone();
+
+        assert!(store.list_flows(&ws_id).unwrap().is_empty());
+
+        let mut inline_req = RequestItem::new("Overridden Login", HttpMethod::Post, "https://api.example.com/login");
+        inline_req.params.push(KeyValue {
+            id: "p1".into(),
+            key: "tenant".into(),
+            value: "acme".into(),
+            initial_value: String::new(),
+            description: None,
+            enabled: true,
+            is_file: false,
+            file_path: None,
+        });
+        inline_req.body = BodyConfig::Raw {
+            language: "json".into(),
+            content: r#"{"email":"pingo@velloz.dev"}"#.into(),
+        };
+
+        let mut flow = FlowDocument {
+            id: "flow-1".into(),
+            workspace_id: ws_id.clone(),
+            name: "Auth Flow".into(),
+            viewport: FlowViewport::default(),
+            nodes: vec![
+                FlowNode {
+                    id: "n1".into(),
+                    kind: FlowNodeKind::Start,
+                    title: "Start".into(),
+                    x: 80.0,
+                    y: 120.0,
+                    config: FlowNodeConfig::default(),
+                },
+                FlowNode {
+                    id: "n2".into(),
+                    kind: FlowNodeKind::Request,
+                    title: "Login".into(),
+                    x: 340.0,
+                    y: 120.0,
+                    config: FlowNodeConfig {
+                        inline_request: Some(inline_req),
+                        ..FlowNodeConfig::default()
+                    },
+                },
+            ],
+            edges: vec![FlowEdge {
+                id: "e1".into(),
+                source_node_id: "n1".into(),
+                source_port: "out".into(),
+                target_node_id: "n2".into(),
+                target_port: "in".into(),
+                label: None,
+            }],
+            sync_extracted_to_env: false,
+            updated_at: "2026-12-23T00:00:00Z".into(),
+        };
+
+        store.upsert_flow(flow.clone()).unwrap();
+        let loaded = store.list_flows(&ws_id).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].nodes.len(), 2);
+        assert_eq!(loaded[0].edges.len(), 1);
+        let saved_inline = loaded[0].nodes[1]
+            .config
+            .inline_request
+            .as_ref()
+            .expect("inline_request must persist");
+        assert_eq!(saved_inline.params[0].key, "tenant");
+        assert_eq!(saved_inline.params[0].value, "acme");
+
+        flow.name = "Auth Flow v2".into();
+        store.upsert_flow(flow).unwrap();
+        assert_eq!(store.list_flows(&ws_id).unwrap()[0].name, "Auth Flow v2");
+
+        store.delete_flow(&ws_id, "flow-1").unwrap();
+        assert!(store.list_flows(&ws_id).unwrap().is_empty());
 
         let _ = fs::remove_dir_all(&dir);
     }

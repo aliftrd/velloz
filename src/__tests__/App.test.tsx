@@ -627,4 +627,127 @@ describe("App — Velloz Stitch Workbench Integration", () => {
       "Default Workspace",
     ]);
   });
+
+  it("opens Flows view, adds nodes from palette, connects wires, inspects node, and deletes flow", () => {
+    render(<App />);
+    const col = useWorkbenchStore.getState().createCollection("Demo API");
+    act(() => {
+      useWorkbenchStore.getState().createRequestInCollection(col.id, null, "http", "Login");
+    });
+
+    // Navigate to Flows via IconRail
+    fireEvent.click(screen.getByRole("button", { name: "Flows" }));
+    const sidebar = screen.getByRole("complementary", { name: "Flows Explorer" });
+    expect(within(sidebar).getByText("Flows")).toBeInTheDocument();
+
+    // Create flow from empty hero button
+    fireEvent.click(screen.getByRole("button", { name: "Create Flow" }));
+    expect(useWorkbenchStore.getState().flows).toHaveLength(1);
+    const flowId = useWorkbenchStore.getState().flows[0].id;
+    const startNodeId = useWorkbenchStore.getState().flows[0].nodes[0].id;
+
+    // Click saved "Login" request in palette -> adds Request node & opens inspector
+    fireEvent.click(within(sidebar).getByRole("button", { name: /Login/i }));
+    const flowAfterAdd = useWorkbenchStore.getState().flows[0];
+    expect(flowAfterAdd.nodes).toHaveLength(2);
+    const loginNode = flowAfterAdd.nodes[1];
+    expect(screen.getByRole("complementary", { name: "Flow node inspector" })).toBeInTheDocument();
+
+    // Connect Start -> Login via port drag
+    const origElementsFromPoint = document.elementsFromPoint;
+    const outPort = screen.getByRole("button", { name: "Connect from Start Out" });
+    const inPort = document.querySelector<HTMLElement>(
+      `[data-flow-port="in"][data-flow-port-node="${loginNode.id}"]`,
+    )!;
+    expect(inPort).toBeTruthy();
+
+    fireEvent.mouseDown(outPort, { button: 0, clientX: 200, clientY: 200 });
+    document.elementsFromPoint = () => [inPort];
+    fireEvent.mouseMove(window, { clientX: 360, clientY: 200 });
+    fireEvent.mouseUp(window);
+    document.elementsFromPoint = origElementsFromPoint;
+
+    const flowAfterWire = useWorkbenchStore.getState().flows[0];
+    expect(flowAfterWire.edges).toHaveLength(1);
+    expect(flowAfterWire.edges[0].sourceNodeId).toBe(startNodeId);
+    expect(flowAfterWire.edges[0].targetNodeId).toBe(loginNode.id);
+
+    // Delete flow with confirmation dialog
+    fireEvent.click(within(sidebar).getByRole("button", { name: "Delete flow My First Flow" }));
+    const confirmDlg = screen.getByRole("alertdialog");
+    fireEvent.click(within(confirmDlg).getByRole("button", { name: "Delete" }));
+    expect(useWorkbenchStore.getState().flows.some((f) => f.id === flowId)).toBe(false);
+  });
+
+  it("edits request params, headers, auth, body, and resets Flow Override in FlowNodeInspector", () => {
+    render(<App />);
+    const col = useWorkbenchStore.getState().createCollection("Demo API");
+    let origUrl = "";
+    act(() => {
+      const req = useWorkbenchStore.getState().createRequestInCollection(col.id, null, "http", "Signup");
+      origUrl = req.url;
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Flows" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create Flow" }));
+    const sidebar = screen.getByRole("complementary", { name: "Flows Explorer" });
+    fireEvent.click(within(sidebar).getByRole("button", { name: /Signup/i }));
+
+    const inspector = screen.getByRole("complementary", { name: "Flow node inspector" });
+    expect(within(inspector).getByRole("tablist", { name: "Flow request sections" })).toBeInTheDocument();
+
+    // Update URL with query param -> creates Flow Override & syncs Params tab
+    const urlInput = within(inspector).getByRole("textbox", { name: "Node request URL" });
+    fireEvent.change(urlInput, { target: { value: "https://api.example.com/signup?ref=flow" } });
+    expect(within(inspector).getByText("Flow Override")).toBeInTheDocument();
+
+    const overriddenNode = useWorkbenchStore.getState().flows[0].nodes[1];
+    expect(overriddenNode.config.inlineRequest?.params[0]).toMatchObject({
+      key: "ref",
+      value: "flow",
+      enabled: true,
+    });
+    // Original collection request stays untouched
+    expect(useWorkbenchStore.getState().collections[0].requests[0].url).toBe(origUrl);
+
+    // Switch through Headers, Auth, Body, Scripts tabs cleanly
+    fireEvent.click(within(inspector).getByRole("tab", { name: /Headers/i }));
+    fireEvent.click(within(inspector).getByRole("tab", { name: /Auth/i }));
+    expect(within(inspector).getByRole("listbox", { name: "Authentication type" })).toBeInTheDocument();
+    fireEvent.click(within(inspector).getByRole("option", { name: /Bearer Token/i }));
+    expect(useWorkbenchStore.getState().flows[0].nodes[1].config.inlineRequest?.auth?.type).toBe("bearer");
+
+    fireEvent.click(within(inspector).getByRole("tab", { name: /Body/i }));
+    fireEvent.click(within(inspector).getByRole("button", { name: "urlencoded" }));
+    expect(useWorkbenchStore.getState().flows[0].nodes[1].config.inlineRequest?.body.mode).toBe("urlencoded");
+
+    fireEvent.click(within(inspector).getByRole("tab", { name: /Scripts/i }));
+    expect(within(inspector).getByText("Pre-request")).toBeInTheDocument();
+
+    // Reset reverts flow override back to linked collection request
+    fireEvent.click(within(inspector).getByRole("button", { name: "Reset" }));
+    expect(useWorkbenchStore.getState().flows[0].nodes[1].config.inlineRequest).toBeNull();
+    expect(within(inspector).queryByText("Flow Override")).not.toBeInTheDocument();
+  });
+
+  it("keeps a started mock server after switching away from the Mocks tab", () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mocks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create Mock Server" }));
+    fireEvent.click(screen.getByRole("button", { name: /Start Server/i }));
+
+    expect(screen.getByRole("heading", { name: "Local Mock #1" })).toBeInTheDocument();
+    expect(screen.getByText("Running")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+    expect(screen.getByRole("heading", { name: "Collections" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mocks" }));
+    expect(screen.queryByText("No mock servers yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Local Mock #1" })).toBeInTheDocument();
+    expect(screen.getByText("Running")).toBeInTheDocument();
+    expect(useWorkbenchStore.getState().mockServers).toHaveLength(1);
+    expect(useWorkbenchStore.getState().mockServers[0].running).toBe(true);
+  });
 });

@@ -2,7 +2,8 @@ use crate::state::AppState;
 use tauri::State;
 use velloz_core::importer::{export_postman_environment, export_postman_v21};
 use velloz_core::models::{
-    Collection, CookieItem, EnvVariable, Environment, HistoryEntry, WorkbenchSession, Workspace,
+    Collection, CookieItem, EnvVariable, Environment, FlowDocument, HistoryEntry, WorkbenchSession,
+    Workspace,
 };
 
 #[tauri::command]
@@ -212,4 +213,31 @@ pub fn load_session(
 pub fn save_session(state: State<'_, AppState>, session: WorkbenchSession) -> Result<(), String> {
     let store = state.store.lock().map_err(|e| e.to_string())?;
     store.save_session(&session).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn load_flows(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<Vec<FlowDocument>, String> {
+    let store = state.store.lock().map_err(|e| e.to_string())?;
+    store.list_flows(&workspace_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_flow(state: State<'_, AppState>, flow: FlowDocument) -> Result<FlowDocument, String> {
+    let store = state.store.lock().map_err(|e| e.to_string())?;
+    store.upsert_flow(flow).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_flow(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    flow_id: String,
+) -> Result<(), String> {
+    let store = state.store.lock().map_err(|e| e.to_string())?;
+    store
+        .delete_flow(&workspace_id, &flow_id)
+        .map_err(|e| e.to_string())
 }

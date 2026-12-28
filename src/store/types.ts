@@ -5,10 +5,14 @@ import type {
   CookieItem,
   EnvVariable,
   Environment,
+  FlowDocument,
   Folder,
   HistoryEntry,
   HttpMethod,
   HttpResponse,
+  MockHitEvent,
+  MockServerConfig,
+  MockServerStatus,
   RequestItem,
   ResponseLayout,
   SidebarView,
@@ -51,11 +55,17 @@ export interface WorkbenchState {
   workspaces: Workspace[];
   activeWorkspaceId: string;
   collections: Collection[];
+  flows: FlowDocument[];
+  activeFlowId: string | null;
   environments: Environment[];
   globals: EnvVariable[];
   activeEnvironmentId: string | null;
   history: HistoryEntry[];
   cookies: CookieItem[];
+  mockServers: MockServerStatus[];
+  selectedMockId: string;
+  mockHits: MockHitEvent[];
+  mockHitsPaused: boolean;
 
   activeSidebarView: SidebarView;
   expandedCols: string[];
@@ -167,6 +177,21 @@ export interface WorkbenchState {
   deleteHistoryEntry: (entryId: string) => void;
   clearHistoryList: () => void;
   setCookies: (cookies: CookieItem[]) => void;
+  setMockServers: (servers: MockServerStatus[]) => void;
+  setSelectedMockId: (mockId: string) => void;
+  upsertMockServer: (server: MockServerStatus) => void;
+  updateMockServerConfig: (mockId: string, patch: Partial<MockServerConfig>) => void;
+  refreshMockServers: () => Promise<void>;
+  appendMockHit: (hit: MockHitEvent) => void;
+  setMockHitsPaused: (paused: boolean) => void;
+  clearMockHits: () => void;
+
+  setActiveFlow: (flowId: string | null) => void;
+  createFlow: (name?: string) => FlowDocument;
+  renameFlow: (flowId: string, name: string) => void;
+  duplicateFlow: (flowId: string) => FlowDocument | null;
+  deleteFlow: (flowId: string) => void;
+  updateFlow: (flowId: string, updater: (flow: FlowDocument) => FlowDocument) => void;
 
   setActiveSidebarView: (view: SidebarView) => void;
   toggleExpandedCol: (colId: string) => void;

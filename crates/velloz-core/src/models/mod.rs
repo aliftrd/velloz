@@ -580,6 +580,7 @@ pub struct RunnerSummary {
 #[serde(rename_all = "lowercase")]
 pub enum SidebarView {
     Collections,
+    Flows,
     Environments,
     Mocks,
     History,
@@ -638,6 +639,100 @@ impl Default for McpSettings {
             dynamic_collection_tools: false,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowViewport {
+    pub x: f64,
+    pub y: f64,
+    pub zoom: f64,
+}
+
+impl Default for FlowViewport {
+    fn default() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            zoom: 1.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum FlowNodeKind {
+    Start,
+    #[default]
+    Request,
+    Extract,
+    Condition,
+    Delay,
+    Output,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FlowExtractMapping {
+    pub id: String,
+    pub target_var: String,
+    pub expression: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FlowNodeConfig {
+    pub collection_id: Option<String>,
+    pub request_id: Option<String>,
+    pub inline_request: Option<RequestItem>,
+    pub override_method: Option<HttpMethod>,
+    pub override_url: Option<String>,
+    pub mappings: Vec<FlowExtractMapping>,
+    pub sync_to_env: bool,
+    pub expression: Option<String>,
+    pub delay_ms: Option<u64>,
+    pub label: Option<String>,
+    pub log_to_console: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FlowNode {
+    pub id: String,
+    pub kind: FlowNodeKind,
+    pub title: String,
+    pub x: f64,
+    pub y: f64,
+    pub config: FlowNodeConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FlowEdge {
+    pub id: String,
+    pub source_node_id: String,
+    pub source_port: String,
+    pub target_node_id: String,
+    pub target_port: String,
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowDocument {
+    pub id: String,
+    pub workspace_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub viewport: FlowViewport,
+    #[serde(default)]
+    pub nodes: Vec<FlowNode>,
+    #[serde(default)]
+    pub edges: Vec<FlowEdge>,
+    #[serde(default)]
+    pub sync_extracted_to_env: bool,
+    #[serde(default)]
+    pub updated_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

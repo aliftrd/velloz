@@ -15,6 +15,7 @@ import { VarInput } from "../shared/VarInput";
 interface AuthTabProps {
   auth: AuthConfig;
   onChange: (auth: AuthConfig) => void;
+  compact?: boolean;
 }
 
 const AUTH_OPTIONS: {
@@ -37,7 +38,7 @@ const FIELD_INPUT_CLS =
 const VAR_FIELD_WRAP_CLS =
   "flex h-9 w-full items-center rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-3 transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--vz-primary-brand)] focus-within:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]";
 
-export function AuthTab({ auth, onChange }: AuthTabProps) {
+export function AuthTab({ auth, onChange, compact = false }: AuthTabProps) {
   const [showSecret, setShowSecret] = useState(false);
 
   const switchType = (next: AuthConfig["type"]) => {
@@ -75,12 +76,22 @@ export function AuthTab({ auth, onChange }: AuthTabProps) {
   const ActiveIcon = activeMeta.icon;
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 gap-2.5 text-xs md:grid-cols-[200px_1fr]">
+    <div
+      className={
+        compact
+          ? "flex flex-col gap-2 text-xs"
+          : "grid h-full min-h-0 grid-cols-1 gap-2.5 text-xs md:grid-cols-[200px_1fr]"
+      }
+    >
       {/* Left: Auth Type Selector List */}
       <div
         role="listbox"
         aria-label="Authentication type"
-        className="flex flex-row gap-1 overflow-x-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-1.5 md:flex-col md:overflow-x-visible md:overflow-y-auto"
+        className={
+          compact
+            ? "vz-no-scrollbar flex flex-row gap-1 overflow-x-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-1"
+            : "flex flex-row gap-1 overflow-x-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-1.5 md:flex-col md:overflow-x-visible md:overflow-y-auto"
+        }
       >
         {AUTH_OPTIONS.map(({ id, label, desc, icon: Icon }) => {
           const active = auth.type === id;
@@ -108,9 +119,11 @@ export function AuthTab({ auth, onChange }: AuthTabProps) {
               </span>
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-xs font-semibold leading-tight">{label}</span>
-                <span className="hidden truncate text-[10px] font-medium text-[var(--vz-text-muted)] md:block">
-                  {desc}
-                </span>
+                {!compact && (
+                  <span className="hidden truncate text-[10px] font-medium text-[var(--vz-text-muted)] md:block">
+                    {desc}
+                  </span>
+                )}
               </div>
             </button>
           );
@@ -118,7 +131,13 @@ export function AuthTab({ auth, onChange }: AuthTabProps) {
       </div>
 
       {/* Right: Auth Details Card */}
-      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
+      <div
+        className={
+          compact
+            ? "flex flex-col gap-3 rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3"
+            : "flex min-h-0 flex-col gap-3 overflow-y-auto rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4"
+        }
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--vz-border-card)] pb-2.5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]">

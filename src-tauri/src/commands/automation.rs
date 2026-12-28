@@ -96,6 +96,14 @@ pub fn list_mock_servers(
 }
 
 #[tauri::command]
+pub fn save_mock_server(
+    state: State<'_, AppState>,
+    config: MockServerConfig,
+) -> Result<MockServerConfig, String> {
+    state.mocks.save(config).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn start_mock_server(
     state: State<'_, AppState>,
     config: MockServerConfig,

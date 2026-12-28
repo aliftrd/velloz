@@ -5,6 +5,7 @@ import type {
   CookieItem,
   EnvVariable,
   Environment,
+  FlowDocument,
   GraphQLIntrospectionResult,
   HistoryEntry,
   HttpResponse,
@@ -191,6 +192,21 @@ export async function clearHistory(workspaceId: string): Promise<void> {
   await invoke("clear_history", { workspaceId });
 }
 
+export async function loadFlows(workspaceId: string): Promise<FlowDocument[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<FlowDocument[]>("load_flows", { workspaceId });
+}
+
+export async function saveFlow(flow: FlowDocument): Promise<FlowDocument> {
+  if (!isTauriRuntime()) return flow;
+  return invoke<FlowDocument>("save_flow", { flow });
+}
+
+export async function deleteFlow(workspaceId: string, flowId: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("delete_flow", { workspaceId, flowId });
+}
+
 export async function sendHttpRequest(
   workspaceId: string,
   request: RequestItem,
@@ -274,7 +290,19 @@ export async function listMockServers(workspaceId: string): Promise<MockServerSt
   return invoke<MockServerStatus[]>("list_mock_servers", { workspaceId });
 }
 
+export async function saveMockServer(config: MockServerConfig): Promise<MockServerConfig> {
+  if (!isTauriRuntime()) return config;
+  return invoke<MockServerConfig>("save_mock_server", { config });
+}
+
 export async function startMockServer(config: MockServerConfig): Promise<MockServerStatus> {
+  if (!isTauriRuntime()) {
+    return {
+      config,
+      running: true,
+      baseUrl: `http://127.0.0.1:${config.port}`,
+    };
+  }
   return invoke<MockServerStatus>("start_mock_server", { config });
 }
 

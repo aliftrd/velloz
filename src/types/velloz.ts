@@ -9,6 +9,7 @@ export type HttpMethod =
 
 export type SidebarView =
   | "collections"
+  | "flows"
   | "environments"
   | "mocks"
   | "history"
@@ -344,3 +345,94 @@ export const TAURI_EVENTS = {
   TEAM_PRESENCE: "team:presence",
   OTA_PROGRESS: "ota:progress",
 } as const;
+
+export type FlowNodeKind =
+  | "start"
+  | "request"
+  | "extract"
+  | "condition"
+  | "delay"
+  | "output";
+
+export type FlowSourcePort = "out" | "error" | "true" | "false";
+
+export interface FlowViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface FlowExtractMapping {
+  id: string;
+  targetVar: string;
+  expression: string;
+}
+
+export interface FlowNodeConfig {
+  collectionId?: string | null;
+  requestId?: string | null;
+  inlineRequest?: RequestItem | null;
+  overrideMethod?: HttpMethod | null;
+  overrideUrl?: string | null;
+  mappings?: FlowExtractMapping[];
+  syncToEnv?: boolean;
+  expression?: string | null;
+  delayMs?: number | null;
+  label?: string | null;
+  logToConsole?: boolean;
+}
+
+export interface FlowNode {
+  id: string;
+  kind: FlowNodeKind;
+  title: string;
+  x: number;
+  y: number;
+  config: FlowNodeConfig;
+}
+
+export interface FlowEdge {
+  id: string;
+  sourceNodeId: string;
+  sourcePort: FlowSourcePort;
+  targetNodeId: string;
+  targetPort: "in";
+  label?: string | null;
+}
+
+export interface FlowDocument {
+  id: string;
+  workspaceId: string;
+  name: string;
+  viewport: FlowViewport;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  syncExtractedToEnv?: boolean;
+  updatedAt: string;
+}
+
+export type FlowNodeRunStatus =
+  | "idle"
+  | "queued"
+  | "running"
+  | "success"
+  | "error"
+  | "skipped";
+
+export interface FlowNodeRunState {
+  status: FlowNodeRunStatus;
+  response?: HttpResponse | null;
+  durationMs?: number;
+  extractedVars?: Record<string, string>;
+  branchTaken?: "true" | "false";
+  outputText?: string;
+  error?: string | null;
+}
+
+export type FlowEdgeRunState =
+  | "idle"
+  | "streaming"
+  | "pulsing"
+  | "success"
+  | "error"
+  | "skipped";

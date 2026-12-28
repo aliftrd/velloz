@@ -121,6 +121,10 @@ impl MockServerManager {
         })
     }
 
+    pub fn save(&self, cfg: MockServerConfig) -> Result<MockServerConfig> {
+        self.store.upsert_mock(cfg)
+    }
+
     pub fn stop(&self, id: &str) {
         if let Some(mut rm) = self.running.lock().unwrap().remove(id) {
             if let Some(tx) = rm.shutdown_tx.take() {
