@@ -22,6 +22,13 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import {
+  exportCollectionOpenApi,
+  exportCollectionPostman,
+  isTauriRuntime,
+  writeTextFile,
+} from "../../lib/tauri";
 import { methodBadgeStyle } from "../../lib/theme";
 import { STANDALONE_COLLECTION_ID, isStandaloneCollection } from "../../store/defaults";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
@@ -1337,6 +1344,56 @@ export function CollectionTree() {
           onOpenCreate={openCreateModal}
           onCreateRequest={(colId, folderId) => createRequestInCollection(colId, folderId, "http")}
           onDuplicateCollection={duplicateCollection}
+          onExportCollection={(colId, format) => {
+            void (async () => {
+              const col = collections.find((c) => c.id === colId);
+              if (!col) return;
+              try {
+                const safeName = col.name.trim().replace(/[^\w.-]+/g, "_") || "collection";
+                const suffix = format === "postman" ? "postman_collection.json" : "openapi.json";
+                let content = "";
+                let skipped: string[] = [];
+                if (format === "postman") {
+                  content = await exportCollectionPostman(col);
+                } else {
+                  const res = await exportCollectionOpenApi(col);
+                  content = res.json;
+                  skipped = res.skipped;
+                }
+                if (isTauriRuntime()) {
+                  const targetPath = await saveDialog({
+                    defaultPath: `${safeName}.${suffix}`,
+                    filters: [{ name: "JSON", extensions: ["json"] }],
+                  });
+                  if (!targetPath) return;
+                  await writeTextFile(targetPath, content);
+                } else {
+                  const blob = new Blob([content], { type: "application/json" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `${safeName}.${suffix}`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }
+                if (skipped.length > 0) {
+                  requestConfirm({
+                    title: `Exported with ${skipped.length} skipped item(s)`,
+                    message: `OpenAPI 3.0 cannot represent:\n- ${skipped.join("\n- ")}`,
+                    confirmLabel: "OK",
+                    onConfirm: () => {},
+                  });
+                } else {
+                  showToast(`Exported "${col.name}" (${format})`, "success");
+                }
+              } catch (err) {
+                showToast(
+                  `Export failed: ${err instanceof Error ? err.message : String(err)}`,
+                  "error",
+                );
+              }
+            })();
+          }}
           onDeleteCollection={confirmDeleteCollection}
           onMoveFolderStep={moveFolderStep}
           onMoveFolderOut={(colId, folderId) => reorderFolder(colId, folderId, null, "inside")}

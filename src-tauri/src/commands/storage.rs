@@ -1,7 +1,9 @@
 use crate::state::AppState;
 use tauri::{AppHandle, Emitter, State};
 use velloz_core::events;
-use velloz_core::importer::{export_postman_environment, export_postman_v21};
+use velloz_core::importer::{
+    OpenApiExportResult, export_openapi_30, export_postman_environment, export_postman_v21,
+};
 use velloz_core::models::{
     Collection, CookieItem, EnvVariable, Environment, FlowDocument, HistoryEntry, WorkbenchSession,
     Workspace,
@@ -143,6 +145,16 @@ pub fn delete_collection(
 #[tauri::command]
 pub fn export_collection_postman(collection: Collection) -> Result<String, String> {
     export_postman_v21(&collection).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn export_collection_openapi(collection: Collection) -> Result<OpenApiExportResult, String> {
+    export_openapi_30(&collection).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn write_text_file(path: String, content: String) -> Result<(), String> {
+    std::fs::write(&path, content).map_err(|e| format!("write {path}: {e}"))
 }
 
 #[tauri::command]

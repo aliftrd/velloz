@@ -131,6 +131,21 @@ export async function exportCollectionPostman(collection: Collection): Promise<s
   return invoke<string>("export_collection_postman", { collection: normalized });
 }
 
+export async function exportCollectionOpenApi(
+  collection: Collection,
+): Promise<{ json: string; skipped: string[] }> {
+  const normalized = normalizeCollection(collection);
+  if (!isTauriRuntime()) return { json: JSON.stringify(normalized, null, 2), skipped: [] };
+  return invoke<{ json: string; skipped: string[] }>("export_collection_openapi", {
+    collection: normalized,
+  });
+}
+
+export async function writeTextFile(path: string, content: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("write_text_file", { path, content });
+}
+
 export async function listEnvironments(workspaceId: string): Promise<Environment[]> {
   if (!isTauriRuntime()) return [];
   return invoke<Environment[]>("list_environments", { workspaceId });

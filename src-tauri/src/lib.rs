@@ -103,6 +103,8 @@ pub fn run() {
             storage::save_collection,
             storage::delete_collection,
             storage::export_collection_postman,
+            storage::export_collection_openapi,
+            storage::write_text_file,
             storage::list_environments,
             storage::save_environment,
             storage::delete_environment,

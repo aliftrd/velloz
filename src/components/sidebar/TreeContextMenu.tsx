@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowUp,
   Copy,
+  Download,
   FilePlus2,
   FolderPlus,
   FolderUp,
@@ -19,6 +20,7 @@ interface TreeContextMenuProps {
   onOpenCreate: (kind: CreateItemKind, colId: string, folderId: string) => void;
   onCreateRequest: (colId: string, folderId: string | null) => void;
   onDuplicateCollection: (colId: string) => void;
+  onExportCollection: (colId: string, format: "postman" | "openapi") => void;
   onDeleteCollection: (colId: string, name: string) => void;
   onMoveFolderStep: (colId: string, folderId: string, dir: "up" | "down") => void;
   onMoveFolderOut: (colId: string, folderId: string) => void;
@@ -47,6 +49,7 @@ export function TreeContextMenu({
   onOpenCreate,
   onCreateRequest,
   onDuplicateCollection,
+  onExportCollection,
   onDeleteCollection,
   onMoveFolderStep,
   onMoveFolderOut,
@@ -118,6 +121,32 @@ export function TreeContextMenu({
           >
             <Copy className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
             Duplicate Collection
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const targetColId = menu.colId;
+              onClose();
+              onExportCollection(targetColId, "postman");
+            }}
+            className={ITEM_CLS}
+          >
+            <Download className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
+            Export Postman v2.1
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const targetColId = menu.colId;
+              onClose();
+              onExportCollection(targetColId, "openapi");
+            }}
+            className={ITEM_CLS}
+          >
+            <Download className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
+            Export OpenAPI 3.0
           </button>
           <div className="my-1 border-t border-[var(--vz-border-card)]" />
           <button
