@@ -4,7 +4,21 @@ Desktop API client (Tauri v2, React 19, TypeScript, Rust) with local-first stora
 
 - All local features work offline with no account or server.
 - Secrets and `current_value` never leave the laptop (stripped on sync, Git export, Postman export, and OpenAPI export; `{{var}}` references are preserved).
-- Team device tokens are stored in the OS keychain (server stores only SHA-256 hashes).
+- Team device tokens and Google OAuth sessions are stored in the OS keychain (server stores only SHA-256 hashes).
+
+## Google OAuth Desktop Sign-In
+
+Velloz requires signing in with Google OAuth (Authorization Code + PKCE over an ephemeral `http://127.0.0.1:<port>/callback` loopback server). OAuth credentials are **embedded at compile time** and cannot be changed by end users in the app UI.
+
+1. In Google Cloud Console → **APIs & Services → Credentials**, create an **OAuth client ID** of type **Desktop app**.
+2. In GitHub Repository **Settings → Secrets and variables → Actions**, add:
+   - `VELLOZ_GOOGLE_CLIENT_ID`
+   - `VELLOZ_GOOGLE_CLIENT_SECRET`
+3. Pushing to `main` (or running the `Build Desktop App` workflow) automatically embeds both secrets into the macOS, Windows, and Linux binaries without storing secrets in Git.
+4. For local dev builds, pass them via environment variables:
+   ```bash
+   VELLOZ_GOOGLE_CLIENT_ID="..." VELLOZ_GOOGLE_CLIENT_SECRET="..." npm run tauri dev
+   ```
 
 ## Running `velloz-server` (Self-Hosted)
 

@@ -8,6 +8,7 @@ import {
   Cookie,
   FolderPlus,
   Layers,
+  LogOut,
   Pencil,
   Pin,
   Plus,
@@ -19,6 +20,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { googleAuthLogout } from "../../lib/tauri";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 
 export function TopBar() {
@@ -48,6 +50,8 @@ export function TopBar() {
     setTeamModalOpen,
     requestConfirm,
     teamStatus,
+    authUser,
+    setAuthUser,
   } = useWorkbenchStore();
 
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
@@ -553,6 +557,15 @@ export function TopBar() {
           )}
         </button>
 
+        {authUser && (
+          <div
+            title={authUser.email}
+            className="hidden h-9 max-w-[160px] items-center rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-xs font-semibold text-[var(--vz-text-primary)] md:inline-flex"
+          >
+            <span className="truncate">{authUser.name}</span>
+          </div>
+        )}
+
         {/* Layout Preferences & Tools Popover */}
         <div className="relative">
           <button
@@ -668,6 +681,30 @@ export function TopBar() {
                     {alwaysOnTop ? "ON" : "OFF"}
                   </span>
                 </button>
+                {authUser && (
+                  <div className="mt-1 flex items-center justify-between gap-2 border-t border-[var(--vz-border-card)] pt-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-[11px] font-semibold text-[var(--vz-text-primary)]">
+                        {authUser.name}
+                      </div>
+                      <div className="truncate text-[10px] text-[var(--vz-text-muted)]">
+                        {authUser.email}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Sign out"
+                      onClick={() => {
+                        setLayoutMenuOpen(false);
+                        void googleAuthLogout().finally(() => setAuthUser(null));
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--vz-danger-fg)] hover:bg-[var(--vz-danger-bg)]"
+                    >
+                      <LogOut className="h-3 w-3" strokeWidth={1.75} />
+                      Sign Out
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}

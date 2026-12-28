@@ -345,6 +345,7 @@ export const TAURI_EVENTS = {
   MOCK_HIT: "mock:hit",
   SYNC_EVENT: "sync:event",
   TEAM_PRESENCE: "team:presence",
+  STORE_CHANGED: "store:changed",
   OTA_PROGRESS: "ota:progress",
 } as const;
 
@@ -509,4 +510,16 @@ export interface SyncEventPayload {
   pulled: number;
   outboxCount: number;
   conflicts: TeamSyncConflict[];
+}
+
+export interface GoogleAuthUser {
+  sub: string;
+  email: string;
+  name: string;
+  picture?: string | null;
+}
+
+export interface GoogleAuthState {
+  user: GoogleAuthUser | null;
+  configured: boolean;
 }

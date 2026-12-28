@@ -1,9 +1,17 @@
 use crate::state::AppState;
+use chrono::Utc;
 use serde_json::{Value, json};
 use std::path::PathBuf;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 use velloz_core::events;
 use velloz_core::gitfolder::sync::{export_to_git_folder, import_from_git_folder};
+use velloz_core::httpclient::oauth2::{
+    GOOGLE_AUTH_URL, GOOGLE_TOKEN_URL, GOOGLE_USERINFO_URL, GoogleAuthUser, GoogleOAuthConfig,
+    clear_google_session, load_google_session, refresh_google_session_with_endpoint,
+    run_google_pkce_login, save_google_session,
+};
 use velloz_core::mcpserver::McpServerStatus;
 use velloz_core::models::McpSettings;
 use velloz_core::ota::{OtaUpdateInfo, check_for_update};
@@ -393,6 +401,97 @@ pub fn team_send_presence(
     if state.team_sync.active_workspace_id().as_deref() == Some(workspace_id.as_str()) {
         state.team_sync.send_presence(request_id, field);
     }
+}
+
+// Embedded at compile time via env (e.g. GitHub Actions secrets); users cannot override it in UI.
+fn embedded_google_config() -> GoogleOAuthConfig {
+    let client_id = option_env!("VELLOZ_GOOGLE_CLIENT_ID")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .or_else(|| {
+            std::env::var("VELLOZ_GOOGLE_CLIENT_ID")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or_default();
+    let client_secret = option_env!("VELLOZ_GOOGLE_CLIENT_SECRET")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .or_else(|| {
+            std::env::var("VELLOZ_GOOGLE_CLIENT_SECRET")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
+    GoogleOAuthConfig {
+        client_id,
+        client_secret,
+    }
+}
+
+#[tauri::command]
+pub async fn google_auth_get_state() -> Result<Value, String> {
+    let cfg = embedded_google_config();
+    let configured = !cfg.client_id.trim().is_empty();
+    let mut session = load_google_session().map_err(|e| e.to_string())?;
+    if let Some(ref s) = session {
+        let expiring = s
+            .expires_at
+            .is_some_and(|exp| exp <= Utc::now().timestamp() + 60);
+        if expiring {
+            if configured {
+                match refresh_google_session_with_endpoint(&cfg, s, GOOGLE_TOKEN_URL).await {
+                    Ok(refreshed) => {
+                        let _ = save_google_session(&refreshed);
+                        session = Some(refreshed);
+                    }
+                    Err(_) => {
+                        let _ = clear_google_session();
+                        session = None;
+                    }
+                }
+            } else {
+                let _ = clear_google_session();
+                session = None;
+            }
+        }
+    }
+    Ok(json!({
+        "user": session.map(|s| s.user),
+        "configured": configured,
+    }))
+}
+
+#[tauri::command]
+pub async fn google_auth_login(app: AppHandle) -> Result<GoogleAuthUser, String> {
+    let cfg = embedded_google_config();
+    if cfg.client_id.trim().is_empty() {
+        return Err("Google OAuth is not configured in this build.".to_string());
+    }
+    let session = run_google_pkce_login(
+        &cfg,
+        GOOGLE_AUTH_URL,
+        GOOGLE_TOKEN_URL,
+        GOOGLE_USERINFO_URL,
+        Duration::from_secs(180),
+        move |url| {
+            app.opener()
+                .open_url(&url, None::<&str>)
+                .map_err(|e| format!("open browser: {e}"))
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    save_google_session(&session).map_err(|e| e.to_string())?;
+    Ok(session.user)
+}
+
+#[tauri::command]
+pub fn google_auth_logout() -> Result<(), String> {
+    clear_google_session().map_err(|e| e.to_string())
 }
 
 #[tauri::command]

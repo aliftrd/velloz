@@ -3,6 +3,7 @@ use crate::models::{
     McpSettings, MockServerConfig, RunnerSummary, WorkbenchSession, Workspace,
 };
 use anyhow::{Context, Result};
+use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Serialize, de::DeserializeOwned};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -326,6 +327,35 @@ impl LocalStore {
     pub fn save_sync_state<T: Serialize>(&self, workspace_id: &str, state: &T) -> Result<()> {
         self.write_json(&format!("workspaces/{workspace_id}/sync_state.json"), state)
     }
+
+    /// Watches workspace JSON files so external changes auto-reload the UI.
+    pub fn watch_changes<F>(&self, on_change: F) -> Result<RecommendedWatcher>
+    where
+        F: Fn() + Send + 'static,
+    {
+        let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
+            let Ok(ev) = res else { return };
+            let relevant = ev.paths.iter().any(|p| {
+                matches!(
+                    p.file_name().and_then(|n| n.to_str()),
+                    Some(
+                        "workspaces.json"
+                            | "collections.json"
+                            | "environments.json"
+                            | "globals.json"
+                            | "flows.json"
+                            | "mocks.json"
+                            | "cookies.json"
+                    )
+                )
+            });
+            if relevant {
+                on_change();
+            }
+        })?;
+        watcher.watch(&self.root, RecursiveMode::Recursive)?;
+        Ok(watcher)
+    }
 }
 
 #[cfg(test)]
@@ -476,6 +506,32 @@ mod tests {
         store.delete_flow(&ws_id, "flow-1").unwrap();
         assert!(store.list_flows(&ws_id).unwrap().is_empty());
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn watches_external_workspace_file_changes() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let dir = std::env::temp_dir().join(format!("velloz-watch-test-{}", Uuid::new_v4()));
+        let store = LocalStore::open_at(&dir).unwrap();
+        let ws_id = store.list_workspaces().unwrap()[0].id.clone();
+
+        let (tx, rx) = mpsc::channel::<()>();
+        let _watcher = store
+            .watch_changes(move || {
+                let _ = tx.send(());
+            })
+            .unwrap();
+
+        let col = Collection::new(&ws_id, "External");
+        store.upsert_collection(col).unwrap();
+
+        assert!(
+            rx.recv_timeout(Duration::from_secs(3)).is_ok(),
+            "store watcher must fire when collections.json changes"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

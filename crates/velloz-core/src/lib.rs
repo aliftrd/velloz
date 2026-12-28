@@ -23,5 +23,6 @@ pub mod events {
     pub const MOCK_HIT: &str = "mock:hit";
     pub const SYNC_EVENT: &str = "sync:event";
     pub const TEAM_PRESENCE: &str = "team:presence";
+    pub const STORE_CHANGED: &str = "store:changed";
     pub const OTA_PROGRESS: &str = "ota:progress";
 }

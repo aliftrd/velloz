@@ -82,6 +82,22 @@ pub fn run() {
                 }
             }
 
+            let (watch_tx, mut watch_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+            let app_watch = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                while watch_rx.recv().await.is_some() {
+                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    while watch_rx.try_recv().is_ok() {}
+                    let _ = app_watch.emit(events::STORE_CHANGED, ());
+                }
+            });
+            let store_watcher = store
+                .watch_changes(move || {
+                    let _ = watch_tx.send(());
+                })
+                .ok()
+                .map(|w| Box::new(w) as Box<dyn std::any::Any + Send + Sync>);
+
             app.manage(AppState {
                 store: Mutex::new(store),
                 runner,
@@ -89,6 +105,7 @@ pub fn run() {
                 realtime,
                 mcp,
                 team_sync,
+                _store_watcher: store_watcher,
             });
             Ok(())
         })
@@ -162,6 +179,9 @@ pub fn run() {
             integrations::team_sync_now,
             integrations::team_resolve_conflict,
             integrations::team_send_presence,
+            integrations::google_auth_get_state,
+            integrations::google_auth_login,
+            integrations::google_auth_logout,
             integrations::export_workspace_git_folder,
             integrations::import_workspace_git_folder,
             integrations::check_ota_update,

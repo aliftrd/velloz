@@ -1,15 +1,23 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { STANDALONE_COLLECTION_ID } from "../store/defaults";
 import { useWorkbenchStore } from "../store/useWorkbenchStore";
 
 const initialState = useWorkbenchStore.getState();
+const signedInUser = {
+  sub: "google-test-sub",
+  email: "tester@velloz.dev",
+  name: "Test User",
+};
 
 describe("App — Velloz Stitch Workbench Integration", () => {
   beforeEach(() => {
     window.localStorage?.clear();
-    useWorkbenchStore.setState(initialState, true);
+    useWorkbenchStore.setState(
+      { ...initialState, authChecked: true, authUser: signedInUser },
+      true,
+    );
     document.documentElement.dataset.theme = "light";
   });
 
@@ -749,5 +757,56 @@ describe("App — Velloz Stitch Workbench Integration", () => {
     expect(screen.getByText("Running")).toBeInTheDocument();
     expect(useWorkbenchStore.getState().mockServers).toHaveLength(1);
     expect(useWorkbenchStore.getState().mockServers[0].running).toBe(true);
+  });
+
+  it("blocks workbench behind mandatory Google sign-in when unauthenticated and returns on sign out", async () => {
+    useWorkbenchStore.setState({ authChecked: true, authUser: null });
+    render(<App />);
+
+    expect(screen.getByRole("heading", { name: "Sign in to Velloz" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continue with Google/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Google OAuth Client ID")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Primary Navigation" })).not.toBeInTheDocument();
+
+    act(() => {
+      useWorkbenchStore.getState().setAuthUser({
+        ...signedInUser,
+        picture: "https://lh3.googleusercontent.com/test-avatar.png",
+      });
+    });
+    expect(screen.getByRole("navigation", { name: "Primary Navigation" })).toBeInTheDocument();
+    expect(screen.queryByText("Dev")).not.toBeInTheDocument();
+    const avatarBtn = screen.getByRole("button", { name: "User account" });
+    expect(within(avatarBtn).getByRole("img", { name: "Test User" })).toHaveAttribute(
+      "src",
+      "https://lh3.googleusercontent.com/test-avatar.png",
+    );
+
+    fireEvent.click(avatarBtn);
+    const menu = screen.getByRole("menu", { name: "Account menu" });
+    expect(within(menu).getByText("tester@velloz.dev")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Sign out" }));
+    });
+    expect(screen.getByRole("heading", { name: "Sign in to Velloz" })).toBeInTheDocument();
+  });
+
+  it("blocks default WebView right-click reload menu outside editable inputs and auto-reloads on focus", () => {
+    const hydrateSpy = vi.fn().mockResolvedValue(undefined);
+    useWorkbenchStore.setState({ hydrateFromBackend: hydrateSpy });
+    render(<App />);
+    hydrateSpy.mockClear();
+
+    const outsideEv = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    screen.getByRole("heading", { name: "Collections" }).dispatchEvent(outsideEv);
+    expect(outsideEv.defaultPrevented).toBe(true);
+
+    const searchInput = screen.getByPlaceholderText("Filter tree...");
+    const inputEv = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    searchInput.dispatchEvent(inputEv);
+    expect(inputEv.defaultPrevented).toBe(false);
+
+    fireEvent(window, new Event("focus"));
+    expect(hydrateSpy).toHaveBeenCalledTimes(1);
   });
 });

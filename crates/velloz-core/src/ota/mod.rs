@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const DEFAULT_GITHUB_REPO: &str = "velloz/velloz";
+pub const DEFAULT_GITHUB_REPO: &str = "aliftrd/velloz";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -165,6 +165,10 @@ mod tests {
         assert!(verify_sha256(payload, &hex));
         assert!(!verify_sha256(payload, "deadbeef"));
         assert_eq!(compare_semver("v1.2.0", "1.0.0"), Ordering::Greater);
-        assert_eq!(normalize_github_repo("https://github.com/velloz/velloz.git").unwrap(), "velloz/velloz");
+        assert_eq!(
+            normalize_github_repo("https://github.com/aliftrd/velloz.git").unwrap(),
+            "aliftrd/velloz"
+        );
+        assert_eq!(normalize_github_repo("").unwrap(), "aliftrd/velloz");
     }
 }

@@ -7,6 +7,7 @@ import type {
   Environment,
   FlowDocument,
   Folder,
+  GoogleAuthUser,
   HistoryEntry,
   HttpMethod,
   HttpResponse,
@@ -70,6 +71,8 @@ export interface WorkbenchState {
   mockHitsPaused: boolean;
   teamStatus: TeamSyncStatus | null;
   teamPresence: TeamPresenceEntry[];
+  authChecked: boolean;
+  authUser: GoogleAuthUser | null;
 
   activeSidebarView: SidebarView;
   expandedCols: string[];
@@ -251,6 +254,8 @@ export interface WorkbenchState {
   setTeamModalOpen: (open: boolean) => void;
   setTeamStatus: (status: TeamSyncStatus | null) => void;
   setTeamPresence: (presence: TeamPresenceEntry[]) => void;
+  setAuthChecked: (checked: boolean) => void;
+  setAuthUser: (user: GoogleAuthUser | null) => void;
   setSettingsModalOpen: (open: boolean) => void;
   requestConfirm: (config: ConfirmDialogConfig) => void;
   closeConfirm: () => void;

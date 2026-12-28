@@ -91,6 +91,9 @@ jobs:
         run: npm ci
 
       - name: Build Tauri application
+        env:
+          VELLOZ_GOOGLE_CLIENT_ID: ${{ secrets.VELLOZ_GOOGLE_CLIENT_ID }}
+          VELLOZ_GOOGLE_CLIENT_SECRET: ${{ secrets.VELLOZ_GOOGLE_CLIENT_SECRET }}
         run: npm run tauri build -- ${{ matrix.tauri_args }}
 
       - name: Upload build artifact

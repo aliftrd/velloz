@@ -136,6 +136,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   mockHitsPaused: false,
   teamStatus: null,
   teamPresence: [],
+  authChecked: false,
+  authUser: null,
   activeSidebarView: "collections",
   expandedCols: [],
   expandedFolders: [],
@@ -308,26 +310,49 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         });
       }
 
-      set((s) => ({
-        workspaces,
-        activeWorkspaceId: wsId,
-        collections,
-        flows,
-        activeFlowId: flows.some((f) => f.id === s.activeFlowId)
-          ? s.activeFlowId
-          : (flows[0]?.id ?? null),
-        environments,
-        globals,
-        history,
-        cookies,
-        mockServers,
-        selectedMockId: mockServers.some((m) => m.config.id === s.selectedMockId)
-          ? s.selectedMockId
-          : (mockServers[0]?.config.id ?? ""),
-        activeEnvironmentId: environments.some((e) => e.id === s.activeEnvironmentId)
-          ? s.activeEnvironmentId
-          : (environments[0]?.id ?? null),
-      }));
+      set((s) => {
+        const reqById = new Map<string, RequestItem>();
+        const collectReqs = (folders: Folder[], reqs: RequestItem[]) => {
+          for (const r of reqs) reqById.set(r.id, r);
+          for (const f of folders) collectReqs(f.folders, f.requests);
+        };
+        for (const c of collections) collectReqs(c.folders, c.requests);
+
+        const nextTabs = s.tabs.map((t) => {
+          if (t.dirty || !t.entityId) return t;
+          const fresh = reqById.get(t.entityId);
+          if (!fresh) return t;
+          return {
+            ...t,
+            title: fresh.name,
+            method: fresh.method,
+            url: fresh.url,
+            request: t.kind === "http" ? backfillRequestParams(fresh) : fresh,
+          };
+        });
+
+        return {
+          workspaces,
+          activeWorkspaceId: wsId,
+          collections,
+          flows,
+          activeFlowId: flows.some((f) => f.id === s.activeFlowId)
+            ? s.activeFlowId
+            : (flows[0]?.id ?? null),
+          environments,
+          globals,
+          history,
+          cookies,
+          mockServers,
+          selectedMockId: mockServers.some((m) => m.config.id === s.selectedMockId)
+            ? s.selectedMockId
+            : (mockServers[0]?.config.id ?? ""),
+          activeEnvironmentId: environments.some((e) => e.id === s.activeEnvironmentId)
+            ? s.activeEnvironmentId
+            : (environments[0]?.id ?? null),
+          tabs: nextTabs,
+        };
+      });
       get().persistSession();
     } catch {
       // keep locally hydrated state if backend call fails
@@ -2127,6 +2152,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   setTeamModalOpen: (open) => set({ teamModalOpen: open }),
   setTeamStatus: (teamStatus) => set({ teamStatus }),
   setTeamPresence: (teamPresence) => set({ teamPresence }),
+  setAuthChecked: (authChecked) => set({ authChecked }),
+  setAuthUser: (authUser) => set({ authUser }),
   setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),
   requestConfirm: (config) => set({ confirmDialog: config }),
   closeConfirm: () => set({ confirmDialog: null }),

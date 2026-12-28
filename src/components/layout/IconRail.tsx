@@ -1,8 +1,10 @@
+import { useEffect, useRef, useState } from "react";
 import {
   Clock,
   Cpu,
   Folder,
   Layers,
+  LogOut,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -12,6 +14,7 @@ import {
   Sun,
   Workflow,
 } from "lucide-react";
+import { googleAuthLogout } from "../../lib/tauri";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type { SidebarView } from "../../types/velloz";
 import { PingoMascot } from "../shared/PingoMascot";
@@ -35,7 +38,43 @@ export function IconRail() {
     theme,
     toggleTheme,
     setSettingsModalOpen,
+    authUser,
+    setAuthUser,
   } = useWorkbenchStore();
+
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [imgError, setImgError] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [authUser?.picture]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+        setAccountOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAccountOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [accountOpen]);
+
+  const userInitials = (authUser?.name || authUser?.email || "U")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+  const showPicture = Boolean(authUser?.picture && !imgError);
 
   const hasCollapsibleSidebar =
     activeSidebarView === "collections" ||
@@ -157,11 +196,82 @@ export function IconRail() {
           </span>
         </div>
 
-        <div
-          title="Local Workspace · Dev"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--vz-primary)] text-xs font-semibold text-[var(--vz-on-primary)]"
-        >
-          Dev
+        <div ref={accountRef} className="group relative flex items-center">
+          <button
+            type="button"
+            aria-label="User account"
+            aria-expanded={accountOpen}
+            title={authUser ? `${authUser.name} (${authUser.email})` : "Account"}
+            onClick={() => setAccountOpen((v) => !v)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-primary)] text-xs font-semibold text-[var(--vz-on-primary)] transition-transform duration-150 hover:scale-105"
+          >
+            {showPicture ? (
+              <img
+                src={authUser?.picture ?? ""}
+                alt={authUser?.name ?? "Google avatar"}
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span>{userInitials}</span>
+            )}
+          </button>
+
+          {!accountOpen && authUser && (
+            <span
+              role="tooltip"
+              className="vz-popover pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold text-[var(--vz-text-primary)] opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+            >
+              {authUser.name}
+            </span>
+          )}
+
+          {accountOpen && authUser && (
+            <div
+              role="menu"
+              aria-label="Account menu"
+              className="vz-popover absolute bottom-0 left-12 z-50 flex w-60 flex-col gap-3 rounded-2xl p-3.5 text-xs"
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--vz-primary)] text-xs font-semibold text-[var(--vz-on-primary)]">
+                  {showPicture ? (
+                    <img
+                      src={authUser.picture ?? ""}
+                      alt={authUser.name}
+                      referrerPolicy="no-referrer"
+                      onError={() => setImgError(true)}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span>{userInitials}</span>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate font-bold text-[var(--vz-text-primary)]">
+                    {authUser.name}
+                  </div>
+                  <div className="truncate text-[11px] text-[var(--vz-text-muted)]">
+                    {authUser.email}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                aria-label="Sign out"
+                onClick={() => {
+                  setAccountOpen(false);
+                  void googleAuthLogout().finally(() => setAuthUser(null));
+                }}
+                className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-xl font-semibold transition-colors"
+                style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
+              >
+                <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Sign Out
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </aside>

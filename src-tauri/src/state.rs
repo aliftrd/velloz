@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::sync::Mutex;
 use velloz_core::mcpserver::McpServerManager;
 use velloz_core::mockserver::MockServerManager;
@@ -14,4 +15,5 @@ pub struct AppState {
     pub realtime: RealtimeManager,
     pub mcp: McpServerManager,
     pub team_sync: TeamSyncRuntime,
+    pub _store_watcher: Option<Box<dyn Any + Send + Sync>>,
 }

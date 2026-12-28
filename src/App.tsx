@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { LogIn, Plus } from "lucide-react";
 import { ConsoleDrawer } from "./components/layout/ConsoleDrawer";
 import { IconRail } from "./components/layout/IconRail";
 import { TabBar } from "./components/layout/TabBar";
@@ -30,7 +30,13 @@ import { HttpWorkbench } from "./components/workbench/HttpWorkbench";
 import { SSEWorkbench } from "./components/workbench/SSEWorkbench";
 import { WebSocketWorkbench } from "./components/workbench/WebSocketWorkbench";
 import { useShortcuts } from "./hooks/useShortcuts";
-import { listenEvent, teamGetStatus } from "./lib/tauri";
+import {
+  googleAuthGetState,
+  googleAuthLogin,
+  listenEvent,
+  teamGetStatus,
+  teamSyncNow,
+} from "./lib/tauri";
 import { applyTheme } from "./lib/theme";
 import { useWorkbenchStore } from "./store/useWorkbenchStore";
 import {
@@ -57,9 +63,57 @@ export function App() {
     setImportModalOpen,
     setCommandPaletteOpen,
     setEnvModalOpen,
+    authChecked,
+    authUser,
+    setAuthChecked,
+    setAuthUser,
   } = useWorkbenchStore();
 
+  const [oauthConfigured, setOauthConfigured] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? null;
+
+  useEffect(() => {
+    if (useWorkbenchStore.getState().authChecked) return;
+    let active = true;
+    void googleAuthGetState()
+      .then((res) => {
+        if (!active) return;
+        setOauthConfigured(res.configured);
+        useWorkbenchStore.getState().setAuthUser(res.user);
+        useWorkbenchStore.getState().setAuthChecked(true);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAuthError(err instanceof Error ? err.message : String(err));
+        useWorkbenchStore.getState().setAuthChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable="true"], .cm-editor')) return;
+      e.preventDefault();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F5" || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "r")) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("contextmenu", onContextMenu);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     hydrateSession();
@@ -75,6 +129,21 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
+    if (!authUser) return;
+    const autoReload = () => {
+      const s = useWorkbenchStore.getState();
+      void s.hydrateFromBackend();
+      void s.refreshMockServers();
+      if (s.teamStatus?.serverUrl) {
+        void teamSyncNow(s.activeWorkspaceId).catch(() => {});
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") autoReload();
+    };
+    window.addEventListener("focus", autoReload);
+    document.addEventListener("visibilitychange", onVisibility);
+
     const unsubs: (() => void)[] = [];
     void listenEvent("shortcut:close-tab", () => {
       const id = useWorkbenchStore.getState().activeTabId;
@@ -93,6 +162,11 @@ export function App() {
     }).then((fn) => unsubs.push(fn));
     void listenEvent<MockHitEvent>(TAURI_EVENTS.MOCK_HIT, (hit) => {
       useWorkbenchStore.getState().appendMockHit(hit);
+    }).then((fn) => unsubs.push(fn));
+    void listenEvent(TAURI_EVENTS.STORE_CHANGED, () => {
+      const s = useWorkbenchStore.getState();
+      void s.hydrateFromBackend();
+      void s.refreshMockServers();
     }).then((fn) => unsubs.push(fn));
     void listenEvent<SyncEventPayload>(TAURI_EVENTS.SYNC_EVENT, (ev) => {
       const s = useWorkbenchStore.getState();
@@ -127,17 +201,34 @@ export function App() {
       })
       .catch(() => {});
     return () => {
+      window.removeEventListener("focus", autoReload);
+      document.removeEventListener("visibilitychange", onVisibility);
       for (const fn of unsubs) fn();
     };
-  }, []);
+  }, [authUser]);
+
+  const handleGoogleSignIn = async () => {
+    setAuthError(null);
+    setSigningIn(true);
+    try {
+      const user = await googleAuthLogin();
+      setAuthUser(user);
+      setAuthChecked(true);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   useShortcuts({
     onSend: () => {
-      if (activeSidebarView === "collections" && activeTab?.kind === "http") {
+      if (authUser && activeSidebarView === "collections" && activeTab?.kind === "http") {
         triggerSendActiveTab();
       }
     },
     onSave: () => {
+      if (!authUser) return;
       const s = useWorkbenchStore.getState();
       if (s.envModalOpen || s.activeSidebarView === "environments") {
         s.triggerSaveEnv();
@@ -145,16 +236,83 @@ export function App() {
         saveTabToCollection(activeTab.id);
       }
     },
-    onNewTab: () => openNewTab("http"),
+    onNewTab: () => {
+      if (authUser) openNewTab("http");
+    },
     onCloseTab: () => {
-      if (activeTabId) {
+      if (authUser && activeTabId) {
         requestCloseTab(activeTabId);
       }
     },
-    onImport: () => setImportModalOpen(true),
-    onCommandPalette: () => setCommandPaletteOpen(true),
-    onSwitchEnv: () => setEnvModalOpen(true),
+    onImport: () => {
+      if (authUser) setImportModalOpen(true);
+    },
+    onCommandPalette: () => {
+      if (authUser) setCommandPaletteOpen(true);
+    },
+    onSwitchEnv: () => {
+      if (authUser) setEnvModalOpen(true);
+    },
   });
+
+  if (!authChecked) {
+    return (
+      <div className="flex h-dvh w-screen items-center justify-center bg-[var(--vz-canvas)] text-xs font-semibold text-[var(--vz-text-muted)]">
+        Checking Google session...
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <main
+        aria-label="Google Sign-In"
+        className="flex h-dvh w-screen items-center justify-center bg-[var(--vz-canvas)] p-6 text-[var(--vz-text-primary)]"
+      >
+        <div className="vz-modal flex w-full max-w-md flex-col items-center gap-5 rounded-[24px] p-8 text-center">
+          <PingoMascot
+            variant="happy"
+            size={84}
+            className="rounded-3xl border border-[var(--vz-border-card)] shadow-[0_8px_24px_rgba(37,137,255,0.14)]"
+            label="Velloz sign-in mascot"
+          />
+          <div className="space-y-1">
+            <h1 className="text-lg font-bold text-[var(--vz-text-primary)]">Sign in to Velloz</h1>
+            <p className="text-xs text-[var(--vz-text-muted)]">
+              Sign in with your Google account to open your API workspace. Session tokens are stored
+              in your OS keychain.
+            </p>
+          </div>
+
+          {authError && (
+            <div
+              role="alert"
+              className="w-full rounded-xl px-3.5 py-2.5 text-left text-xs font-medium"
+              style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
+            >
+              {authError}
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={signingIn || !oauthConfigured}
+            onClick={() => void handleGoogleSignIn()}
+            className="vz-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-60"
+          >
+            <LogIn className="h-4 w-4" strokeWidth={2} />
+            {signingIn ? "Waiting for Google in browser..." : "Continue with Google"}
+          </button>
+
+          {!oauthConfigured && (
+            <p className="text-[11px] text-[var(--vz-text-muted)]">
+              This build was compiled without Google OAuth credentials.
+            </p>
+          )}
+        </div>
+      </main>
+    );
+  }
 
   return (
     <div className="flex h-dvh w-screen overflow-hidden bg-[var(--vz-canvas)] text-[var(--vz-text-primary)]">

@@ -29,7 +29,7 @@ export function SettingsModal() {
   } = useWorkbenchStore();
 
   const [section, setSection] = useState<SettingsSection>("general");
-  const [githubRepo, setGithubRepo] = useState("velloz/velloz");
+  const [githubRepo, setGithubRepo] = useState("aliftrd/velloz");
   const [manifestUrl, setManifestUrl] = useState("");
   const [otaInfo, setOtaInfo] = useState<OtaUpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
