@@ -15,6 +15,10 @@ import type {
   RequestItem,
   RequestSettings,
   RunnerSummary,
+  TeamInviteSummary,
+  TeamMemberSummary,
+  TeamRole,
+  TeamSyncStatus,
   Workspace,
 } from "../types/velloz";
 
@@ -394,6 +398,104 @@ export async function startMcpServer(settings: McpServerStatus["settings"]): Pro
 
 export async function stopMcpServer(): Promise<McpServerStatus> {
   return invoke<McpServerStatus>("stop_mcp_server");
+}
+
+const OFFLINE_TEAM_STATUS: TeamSyncStatus = {
+  status: "offline",
+  serverUrl: "",
+  lastSeq: 0,
+  outboxCount: 0,
+  conflicts: [],
+  presence: [],
+};
+
+export async function teamGetStatus(workspaceId: string): Promise<TeamSyncStatus> {
+  if (!isTauriRuntime()) return OFFLINE_TEAM_STATUS;
+  return invoke<TeamSyncStatus>("team_get_status", { workspaceId });
+}
+
+export async function teamSetupOwner(
+  workspaceId: string,
+  serverUrl: string,
+  setupCode: string,
+  name: string,
+  workspaceName?: string,
+): Promise<TeamSyncStatus> {
+  return invoke<TeamSyncStatus>("team_setup_owner", {
+    workspaceId,
+    serverUrl,
+    setupCode,
+    name,
+    workspaceName: workspaceName || null,
+  });
+}
+
+export async function teamJoin(
+  workspaceId: string,
+  serverUrl: string,
+  inviteCode: string,
+  name: string,
+): Promise<TeamSyncStatus> {
+  return invoke<TeamSyncStatus>("team_join", { workspaceId, serverUrl, inviteCode, name });
+}
+
+export async function teamDisconnect(workspaceId: string): Promise<TeamSyncStatus> {
+  if (!isTauriRuntime()) return OFFLINE_TEAM_STATUS;
+  return invoke<TeamSyncStatus>("team_disconnect", { workspaceId });
+}
+
+export async function teamCreateInvite(
+  workspaceId: string,
+  role: Exclude<TeamRole, "owner">,
+  expiresInDays = 7,
+): Promise<{ id: string; code: string; role: TeamRole; expiresAt: string }> {
+  return invoke("team_create_invite", { workspaceId, role, expiresInDays });
+}
+
+export async function teamListInvites(workspaceId: string): Promise<TeamInviteSummary[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<TeamInviteSummary[]>("team_list_invites", { workspaceId });
+}
+
+export async function teamRevokeInvite(workspaceId: string, inviteId: string): Promise<void> {
+  await invoke("team_revoke_invite", { workspaceId, inviteId });
+}
+
+export async function teamListMembers(workspaceId: string): Promise<TeamMemberSummary[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<TeamMemberSummary[]>("team_list_members", { workspaceId });
+}
+
+export async function teamRevokeMember(workspaceId: string, memberId: string): Promise<void> {
+  await invoke("team_revoke_member", { workspaceId, memberId });
+}
+
+export async function teamSyncNow(workspaceId: string): Promise<TeamSyncStatus> {
+  if (!isTauriRuntime()) return OFFLINE_TEAM_STATUS;
+  return invoke<TeamSyncStatus>("team_sync_now", { workspaceId });
+}
+
+export async function teamResolveConflict(
+  workspaceId: string,
+  itemType: "collection" | "folder" | "request" | "environment",
+  itemId: string,
+  choice: "local" | "server",
+): Promise<TeamSyncStatus> {
+  return invoke<TeamSyncStatus>("team_resolve_conflict", {
+    workspaceId,
+    itemType,
+    itemId,
+    choice,
+  });
+}
+
+export async function teamSendPresence(
+  workspaceId: string,
+  requestId: string | null,
+  field: string | null,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("team_send_presence", { workspaceId, requestId, field });
 }
 
 export async function exportWorkspaceGitFolder(

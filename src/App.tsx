@@ -30,10 +30,15 @@ import { HttpWorkbench } from "./components/workbench/HttpWorkbench";
 import { SSEWorkbench } from "./components/workbench/SSEWorkbench";
 import { WebSocketWorkbench } from "./components/workbench/WebSocketWorkbench";
 import { useShortcuts } from "./hooks/useShortcuts";
-import { listenEvent } from "./lib/tauri";
+import { listenEvent, teamGetStatus } from "./lib/tauri";
 import { applyTheme } from "./lib/theme";
 import { useWorkbenchStore } from "./store/useWorkbenchStore";
-import { TAURI_EVENTS, type MockHitEvent } from "./types/velloz";
+import {
+  TAURI_EVENTS,
+  type MockHitEvent,
+  type SyncEventPayload,
+  type TeamPresenceEntry,
+} from "./types/velloz";
 
 export function App() {
   const {
@@ -89,6 +94,38 @@ export function App() {
     void listenEvent<MockHitEvent>(TAURI_EVENTS.MOCK_HIT, (hit) => {
       useWorkbenchStore.getState().appendMockHit(hit);
     }).then((fn) => unsubs.push(fn));
+    void listenEvent<SyncEventPayload>(TAURI_EVENTS.SYNC_EVENT, (ev) => {
+      const s = useWorkbenchStore.getState();
+      if (ev.workspaceId !== s.activeWorkspaceId) return;
+      s.setTeamStatus({
+        status: ev.status,
+        serverUrl: s.teamStatus?.serverUrl ?? "",
+        remoteWorkspaceId: s.teamStatus?.remoteWorkspaceId,
+        remoteWorkspaceName: s.teamStatus?.remoteWorkspaceName,
+        memberId: s.teamStatus?.memberId,
+        memberName: s.teamStatus?.memberName,
+        role: s.teamStatus?.role,
+        lastSeq: s.teamStatus?.lastSeq ?? 0,
+        outboxCount: ev.outboxCount,
+        conflicts: ev.conflicts ?? [],
+        presence: s.teamPresence,
+      });
+      if (ev.pulled > 0) {
+        void s.hydrateFromBackend();
+      }
+      void teamGetStatus(ev.workspaceId).then((full) => {
+        useWorkbenchStore.getState().setTeamStatus(full);
+      });
+    }).then((fn) => unsubs.push(fn));
+    void listenEvent<TeamPresenceEntry[]>(TAURI_EVENTS.TEAM_PRESENCE, (list) => {
+      useWorkbenchStore.getState().setTeamPresence(Array.isArray(list) ? list : []);
+    }).then((fn) => unsubs.push(fn));
+    void teamGetStatus(useWorkbenchStore.getState().activeWorkspaceId)
+      .then((full) => {
+        useWorkbenchStore.getState().setTeamStatus(full);
+        useWorkbenchStore.getState().setTeamPresence(full.presence ?? []);
+      })
+      .catch(() => {});
     return () => {
       for (const fn of unsubs) fn();
     };

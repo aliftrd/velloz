@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlignLeft, ChevronDown, Code2, Save, Send } from "lucide-react";
 import { beautifyJson, minifyJson } from "../../lib/jsonFormat";
-import { isTauriRuntime, sendHttpRequest } from "../../lib/tauri";
+import { isTauriRuntime, sendHttpRequest, teamSendPresence } from "../../lib/tauri";
 import { methodBadgeStyle } from "../../lib/theme";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type {
@@ -63,6 +63,8 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
     setCookiesModalOpen,
     setSettingsModalOpen,
     addConsoleLog,
+    teamPresence,
+    teamStatus,
   } = useWorkbenchStore();
 
   const [section, setSection] = useState<RequestSection>("body");
@@ -285,6 +287,15 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
     }
   });
 
+  useEffect(() => {
+    void teamSendPresence(activeWorkspaceId, req.id, section);
+  }, [activeWorkspaceId, req.id, section]);
+
+  const activeTeammates = teamPresence.filter(
+    (p) => p.requestId === req.id && p.memberId !== teamStatus?.memberId,
+  );
+  const urlFocusedBy = activeTeammates.find((p) => p.field === "url");
+
   const isRight = responseLayout === "right";
 
   return (
@@ -313,7 +324,13 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
           />
         </div>
 
-        <div className="flex min-w-0 flex-1 items-center px-1">
+        <div
+          className={`flex min-w-0 flex-1 items-center rounded-full px-1 ${
+            urlFocusedBy ? "ring-2 ring-amber-400" : ""
+          }`}
+          title={urlFocusedBy ? `${urlFocusedBy.name} is editing URL` : undefined}
+          onFocusCapture={() => void teamSendPresence(activeWorkspaceId, req.id, "url")}
+        >
           <VarInput
             ariaLabel="Request URL"
             value={req.url}
@@ -395,18 +412,20 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
                 ] as { id: RequestSection; label: string; count?: number; dot?: boolean }[]
               ).map((item) => {
                 const active = section === item.id;
+                const peerEditing = activeTeammates.find((p) => p.field === item.id);
                 return (
                   <button
                     key={item.id}
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    title={peerEditing ? `${peerEditing.name} is editing ${item.label}` : undefined}
                     onClick={() => setSection(item.id)}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
                       active
                         ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                         : "text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
-                    }`}
+                    } ${peerEditing ? "ring-2 ring-amber-400" : ""}`}
                   >
                     {item.id === "docs" && (
                       <AlignLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />

@@ -12,6 +12,9 @@ use velloz_core::mockserver::MockServerManager;
 use velloz_core::realtime::RealtimeManager;
 use velloz_core::runner::CollectionRunner;
 use velloz_core::storage::LocalStore;
+use velloz_core::teamsync::coordinator::{
+    TeamSyncRuntime, TeamSyncState, keychain_account, load_device_token,
+};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -51,12 +54,41 @@ pub fn run() {
                 let _ = app_mcp.emit(events::MCP_CALL, log);
             });
 
+            let team_sync = TeamSyncRuntime::new();
+            if let Ok(workspaces) = store.list_workspaces() {
+                for ws in workspaces {
+                    let sync_state: TeamSyncState =
+                        store.load_sync_state(&ws.id).unwrap_or_default();
+                    if !sync_state.server_url.trim().is_empty() {
+                        let acct = keychain_account(&ws.id, &sync_state.server_url);
+                        if let Ok(Some(token)) = load_device_token(&acct) {
+                            let app_sync = app.handle().clone();
+                            let app_pres = app.handle().clone();
+                            team_sync.start(
+                                store.clone(),
+                                ws.id,
+                                sync_state.server_url,
+                                token,
+                                move |ev| {
+                                    let _ = app_sync.emit(events::SYNC_EVENT, ev);
+                                },
+                                move |list| {
+                                    let _ = app_pres.emit(events::TEAM_PRESENCE, list);
+                                },
+                            );
+                            break;
+                        }
+                    }
+                }
+            }
+
             app.manage(AppState {
                 store: Mutex::new(store),
                 runner,
                 mocks,
                 realtime,
                 mcp,
+                team_sync,
             });
             Ok(())
         })
@@ -116,6 +148,18 @@ pub fn run() {
             integrations::get_mcp_status,
             integrations::start_mcp_server,
             integrations::stop_mcp_server,
+            integrations::team_get_status,
+            integrations::team_setup_owner,
+            integrations::team_join,
+            integrations::team_disconnect,
+            integrations::team_create_invite,
+            integrations::team_list_invites,
+            integrations::team_revoke_invite,
+            integrations::team_list_members,
+            integrations::team_revoke_member,
+            integrations::team_sync_now,
+            integrations::team_resolve_conflict,
+            integrations::team_send_presence,
             integrations::export_workspace_git_folder,
             integrations::import_workspace_git_folder,
             integrations::check_ota_update,

@@ -438,3 +438,75 @@ export type FlowEdgeRunState =
   | "success"
   | "error"
   | "skipped";
+
+export type TeamRole = "owner" | "editor" | "viewer";
+
+export type TeamConnectionStatus =
+  | "offline"
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "unauthorized";
+
+export interface TeamPresenceEntry {
+  memberId: string;
+  name: string;
+  requestId?: string | null;
+  field?: string | null;
+}
+
+export interface TeamSyncConflict {
+  itemType: "collection" | "folder" | "request" | "environment";
+  itemId: string;
+  parentId?: string | null;
+  collectionId?: string | null;
+  clientBaseRevision: number;
+  serverRevision: number;
+  serverDeleted: boolean;
+  serverPayload: Record<string, unknown>;
+  localDeleted: boolean;
+  localPayload?: Record<string, unknown> | null;
+}
+
+export interface TeamInviteSummary {
+  id: string;
+  role: TeamRole;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string | null;
+  usedBy?: string | null;
+  revokedAt?: string | null;
+  status: string;
+}
+
+export interface TeamMemberSummary {
+  id: string;
+  name: string;
+  role: TeamRole;
+  createdAt: string;
+  revokedAt?: string | null;
+}
+
+export interface TeamSyncStatus {
+  status: TeamConnectionStatus;
+  serverUrl: string;
+  remoteWorkspaceId?: string | null;
+  remoteWorkspaceName?: string | null;
+  memberId?: string | null;
+  memberName?: string | null;
+  role?: TeamRole | null;
+  lastSeq: number;
+  outboxCount: number;
+  conflicts: TeamSyncConflict[];
+  presence: TeamPresenceEntry[];
+}
+
+export interface SyncEventPayload {
+  workspaceId: string;
+  status: TeamConnectionStatus;
+  pushed: number;
+  pulled: number;
+  outboxCount: number;
+  conflicts: TeamSyncConflict[];
+}

@@ -47,6 +47,7 @@ export function TopBar() {
     setImportModalOpen,
     setTeamModalOpen,
     requestConfirm,
+    teamStatus,
   } = useWorkbenchStore();
 
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
@@ -522,6 +523,34 @@ export function TopBar() {
         >
           <Braces className="h-3.5 w-3.5" strokeWidth={1.75} />
           <span>Vars</span>
+        </button>
+
+        <button
+          type="button"
+          aria-label="Team sync status"
+          title={`Team Sync: ${teamStatus?.status ?? "offline"}`}
+          onClick={() => setTeamModalOpen(true)}
+          className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+        >
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{
+              backgroundColor:
+                teamStatus?.status === "connected"
+                  ? "var(--vz-success-fg)"
+                  : teamStatus?.status === "connecting" || teamStatus?.status === "reconnecting"
+                    ? "#f59e0b"
+                    : teamStatus?.status === "unauthorized"
+                      ? "var(--vz-danger-fg)"
+                      : "var(--vz-text-muted)",
+            }}
+          />
+          <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
+          {teamStatus && teamStatus.conflicts.length > 0 && (
+            <span className="rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
+              {teamStatus.conflicts.length}
+            </span>
+          )}
         </button>
 
         {/* Layout Preferences & Tools Popover */}

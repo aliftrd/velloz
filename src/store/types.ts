@@ -17,6 +17,8 @@ import type {
   ResponseLayout,
   SidebarView,
   TabKind,
+  TeamPresenceEntry,
+  TeamSyncStatus,
   VarSuggestion,
   WorkbenchTab,
   Workspace,
@@ -66,6 +68,8 @@ export interface WorkbenchState {
   selectedMockId: string;
   mockHits: MockHitEvent[];
   mockHitsPaused: boolean;
+  teamStatus: TeamSyncStatus | null;
+  teamPresence: TeamPresenceEntry[];
 
   activeSidebarView: SidebarView;
   expandedCols: string[];
@@ -245,6 +249,8 @@ export interface WorkbenchState {
   setImportModalOpen: (open: boolean) => void;
   setCodeGenModalOpen: (open: boolean) => void;
   setTeamModalOpen: (open: boolean) => void;
+  setTeamStatus: (status: TeamSyncStatus | null) => void;
+  setTeamPresence: (presence: TeamPresenceEntry[]) => void;
   setSettingsModalOpen: (open: boolean) => void;
   requestConfirm: (config: ConfirmDialogConfig) => void;
   closeConfirm: () => void;

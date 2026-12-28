@@ -5,11 +5,18 @@ use crate::storage::secrets::{
     merge_folder_preserve_local, merge_request_preserve_local, sanitize_collection_for_sync,
     sanitize_environment_for_sync, sanitize_folder_for_sync, sanitize_request_for_sync,
 };
-use crate::teamserver::{PushItem, SyncConflictInfo, SyncItemRecord, SyncItemType, TeamRole};
+use crate::teamserver::{
+    PresenceState, PushItem, SyncConflictInfo, SyncItemRecord, SyncItemType, TeamRole,
+};
 use anyhow::{Context, Result};
+use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::{mpsc, watch};
+use tokio_tungstenite::tungstenite::Message as WsMessage;
 
 #[derive(Debug, Clone)]
 pub struct SyncStatus {
@@ -695,6 +702,247 @@ pub async fn resolve_conflict(
             store.save_sync_state(workspace_id, &state)?;
             sync_now(http, token, store, workspace_id).await
         }
+    }
+}
+
+pub fn ws_url_from_http(server_url: &str, token: &str) -> String {
+    let trimmed = server_url.trim_end_matches('/');
+    let base = if let Some(rest) = trimmed.strip_prefix("https://") {
+        format!("wss://{rest}")
+    } else if let Some(rest) = trimmed.strip_prefix("http://") {
+        format!("ws://{rest}")
+    } else {
+        format!("ws://{trimmed}")
+    };
+    format!("{base}/ws?token={token}")
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncClientEvent {
+    pub workspace_id: String,
+    pub status: String,
+    pub pushed: usize,
+    pub pulled: usize,
+    pub outbox_count: usize,
+    pub conflicts: Vec<SyncConflict>,
+}
+
+struct ActiveSyncHandle {
+    workspace_id: String,
+    stop_tx: watch::Sender<bool>,
+    presence_tx: mpsc::UnboundedSender<(Option<String>, Option<String>)>,
+}
+
+#[derive(Clone, Default)]
+pub struct TeamSyncRuntime {
+    http: reqwest::Client,
+    active: Arc<Mutex<Option<ActiveSyncHandle>>>,
+    status: Arc<Mutex<String>>,
+    presence: Arc<Mutex<HashMap<String, PresenceState>>>,
+}
+
+impl TeamSyncRuntime {
+    pub fn new() -> Self {
+        Self {
+            http: reqwest::Client::new(),
+            active: Arc::new(Mutex::new(None)),
+            status: Arc::new(Mutex::new("offline".to_string())),
+            presence: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    pub fn http(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    pub fn connection_status(&self) -> String {
+        self.status.lock().unwrap().clone()
+    }
+
+    pub fn presence_list(&self) -> Vec<PresenceState> {
+        self.presence.lock().unwrap().values().cloned().collect()
+    }
+
+    pub fn send_presence(&self, request_id: Option<String>, field: Option<String>) {
+        if let Some(handle) = self.active.lock().unwrap().as_ref() {
+            let _ = handle.presence_tx.send((request_id, field));
+        }
+    }
+
+    pub fn stop(&self) {
+        if let Some(handle) = self.active.lock().unwrap().take() {
+            let _ = handle.stop_tx.send(true);
+        }
+        self.presence.lock().unwrap().clear();
+        *self.status.lock().unwrap() = "offline".to_string();
+    }
+
+    pub fn start<F, P>(
+        &self,
+        store: LocalStore,
+        workspace_id: String,
+        server_url: String,
+        token: String,
+        on_sync: F,
+        on_presence: P,
+    ) where
+        F: Fn(SyncClientEvent) + Send + Sync + 'static,
+        P: Fn(Vec<PresenceState>) + Send + Sync + 'static,
+    {
+        self.stop();
+        let (stop_tx, mut stop_rx) = watch::channel(false);
+        let (presence_tx, mut presence_rx) =
+            mpsc::unbounded_channel::<(Option<String>, Option<String>)>();
+        *self.active.lock().unwrap() = Some(ActiveSyncHandle {
+            workspace_id: workspace_id.clone(),
+            stop_tx,
+            presence_tx,
+        });
+        *self.status.lock().unwrap() = "connecting".to_string();
+
+        let http = self.http.clone();
+        let status_ref = self.status.clone();
+        let presence_ref = self.presence.clone();
+        let on_sync = Arc::new(on_sync);
+        let on_presence = Arc::new(on_presence);
+
+        let emit_status = {
+            let status_ref = status_ref.clone();
+            let store = store.clone();
+            let ws_id = workspace_id.clone();
+            let on_sync = on_sync.clone();
+            move |st: &str, pushed: usize, pulled: usize| {
+                *status_ref.lock().unwrap() = st.to_string();
+                let state: TeamSyncState = store.load_sync_state(&ws_id).unwrap_or_default();
+                on_sync(SyncClientEvent {
+                    workspace_id: ws_id.clone(),
+                    status: st.to_string(),
+                    pushed,
+                    pulled,
+                    outbox_count: state.outbox.len(),
+                    conflicts: state.conflicts,
+                });
+            }
+        };
+
+        tokio::spawn(async move {
+            let mut backoff_secs = 1u64;
+            loop {
+                if *stop_rx.borrow() {
+                    break;
+                }
+                emit_status(if backoff_secs == 1 { "connecting" } else { "reconnecting" }, 0, 0);
+                let url = ws_url_from_http(&server_url, &token);
+                match tokio_tungstenite::connect_async(&url).await {
+                    Ok((stream, _)) => {
+                        backoff_secs = 1;
+                        let (pushed, pulled) = match sync_now(&http, &token, &store, &workspace_id).await {
+                            Ok(rep) => (rep.pushed, rep.pulled),
+                            Err(e) => {
+                                if e.to_string().contains("401") {
+                                    emit_status("unauthorized", 0, 0);
+                                    break;
+                                }
+                                (0, 0)
+                            }
+                        };
+                        emit_status("connected", pushed, pulled);
+
+                        let (mut ws_tx, mut ws_rx) = stream.split();
+                        loop {
+                            tokio::select! {
+                                _ = stop_rx.changed() => {
+                                    let _ = ws_tx.send(WsMessage::Close(None)).await;
+                                    presence_ref.lock().unwrap().clear();
+                                    on_presence(vec![]);
+                                    return;
+                                }
+                                Some((req_id, field)) = presence_rx.recv() => {
+                                    let msg = json!({
+                                        "type": "presence",
+                                        "requestId": req_id,
+                                        "field": field
+                                    });
+                                    if ws_tx.send(WsMessage::Text(msg.to_string().into())).await.is_err() {
+                                        break;
+                                    }
+                                }
+                                incoming = ws_rx.next() => {
+                                    match incoming {
+                                        Some(Ok(WsMessage::Text(txt))) => {
+                                            if let Ok(val) = serde_json::from_str::<Value>(&txt) {
+                                                match val["type"].as_str() {
+                                                    Some("sync_update") => {
+                                                        if let Ok((pulled, _)) = pull_changes(&http, &token, &store, &workspace_id).await {
+                                                            emit_status("connected", 0, pulled);
+                                                        }
+                                                    }
+                                                    Some("presence_snapshot") => {
+                                                        let mut map = presence_ref.lock().unwrap();
+                                                        map.clear();
+                                                        if let Some(arr) = val["members"].as_array() {
+                                                            for item in arr {
+                                                                if let Ok(p) = serde_json::from_value::<PresenceState>(item.clone()) {
+                                                                    map.insert(p.member_id.clone(), p);
+                                                                }
+                                                            }
+                                                        }
+                                                        let snap = map.values().cloned().collect();
+                                                        drop(map);
+                                                        on_presence(snap);
+                                                    }
+                                                    Some("presence") => {
+                                                        if let Ok(p) = serde_json::from_value::<PresenceState>(val) {
+                                                            let mut map = presence_ref.lock().unwrap();
+                                                            map.insert(p.member_id.clone(), p);
+                                                            let snap = map.values().cloned().collect();
+                                                            drop(map);
+                                                            on_presence(snap);
+                                                        }
+                                                    }
+                                                    Some("presence_leave") => {
+                                                        if let Some(mid) = val["memberId"].as_str() {
+                                                            let mut map = presence_ref.lock().unwrap();
+                                                            map.remove(mid);
+                                                            let snap = map.values().cloned().collect();
+                                                            drop(map);
+                                                            on_presence(snap);
+                                                        }
+                                                    }
+                                                    _ => {}
+                                                }
+                                            }
+                                        }
+                                        Some(Ok(WsMessage::Close(_))) | Some(Err(_)) | None => break,
+                                        _ => {}
+                                    }
+                                }
+                            }
+                        }
+                        presence_ref.lock().unwrap().clear();
+                        on_presence(vec![]);
+                    }
+                    Err(e) => {
+                        if e.to_string().contains("401") {
+                            emit_status("unauthorized", 0, 0);
+                            break;
+                        }
+                    }
+                }
+                emit_status("reconnecting", 0, 0);
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(backoff_secs)) => {
+                        backoff_secs = (backoff_secs * 2).min(15);
+                    }
+                    _ = stop_rx.changed() => break,
+                }
+            }
+        });
+    }
+
+    pub fn active_workspace_id(&self) -> Option<String> {
+        self.active.lock().unwrap().as_ref().map(|h| h.workspace_id.clone())
     }
 }
 

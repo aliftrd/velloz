@@ -6,11 +6,16 @@ use crate::storage::secrets::{
 use anyhow::{Context, Result};
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, Path, Query, State},
+    extract::{
+        ConnectInfo, Path, Query, State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
+    },
     http::{HeaderMap, StatusCode, header},
+    response::IntoResponse,
     routing::{delete, get, post},
 };
 use chrono::{DateTime, Duration, Utc};
+use futures_util::{SinkExt, StreamExt};
 use rand::Rng;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -21,7 +26,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::Path as FsPath;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, oneshot};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -324,10 +329,21 @@ impl RateLimiter {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresenceState {
+    pub member_id: String,
+    pub name: String,
+    pub request_id: Option<String>,
+    pub field: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct TeamServerState {
     pub db: TeamDb,
     pub events_tx: broadcast::Sender<String>,
+    pub presence: Arc<Mutex<HashMap<String, PresenceState>>>,
+    ws_kick: Arc<Mutex<HashMap<String, Vec<oneshot::Sender<()>>>>>,
     rate_limiter: Arc<RateLimiter>,
 }
 
@@ -337,7 +353,22 @@ impl TeamServerState {
         Self {
             db,
             events_tx,
+            presence: Arc::new(Mutex::new(HashMap::new())),
+            ws_kick: Arc::new(Mutex::new(HashMap::new())),
             rate_limiter: Arc::new(RateLimiter::new(10, 60)),
+        }
+    }
+
+    fn kick_member(&self, member_id: &str) {
+        if let Some(senders) = self.ws_kick.lock().unwrap().remove(member_id) {
+            for tx in senders {
+                let _ = tx.send(());
+            }
+        }
+        if self.presence.lock().unwrap().remove(member_id).is_some() {
+            let _ = self.events_tx.send(
+                json!({ "type": "presence_leave", "memberId": member_id }).to_string(),
+            );
         }
     }
 }
@@ -356,6 +387,7 @@ pub fn build_team_server_router(db: TeamDb) -> Router {
         .route("/api/members/{id}", delete(revoke_member))
         .route("/api/sync/push", post(sync_push))
         .route("/api/sync/pull", get(sync_pull))
+        .route("/ws", get(ws_handler))
         .with_state(state)
 }
 
@@ -814,8 +846,154 @@ async fn revoke_member(
     })();
     match res {
         Ok(0) => err_resp(StatusCode::NOT_FOUND, "Member not found or already revoked"),
-        Ok(_) => (StatusCode::OK, Json(json!({ "revoked": true, "id": id }))),
+        Ok(_) => {
+            state.kick_member(&id);
+            (StatusCode::OK, Json(json!({ "revoked": true, "id": id })))
+        }
         Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    }
+}
+
+#[derive(Deserialize)]
+struct WsQuery {
+    token: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum ClientWsMessage {
+    Presence {
+        #[serde(rename = "requestId")]
+        request_id: Option<String>,
+        field: Option<String>,
+    },
+}
+
+fn sanitize_field_label(raw: Option<String>) -> Option<String> {
+    let s = raw?;
+    let trimmed = s.trim();
+    if trimmed.is_empty() || trimmed.len() > 32 {
+        return None;
+    }
+    trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        .then(|| trimmed.to_string())
+}
+
+async fn ws_handler(
+    State(state): State<TeamServerState>,
+    headers: HeaderMap,
+    Query(query): Query<WsQuery>,
+    ws: WebSocketUpgrade,
+) -> impl IntoResponse {
+    let token = extract_bearer_token(&headers)
+        .or_else(|| query.token.filter(|t| !t.trim().is_empty()));
+    let Some(raw_token) = token else {
+        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Missing device token" })))
+            .into_response();
+    };
+    let member = match state.db.authenticate_token(&raw_token) {
+        Ok(Some(m)) => m,
+        Ok(None) => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({ "error": "Invalid or revoked device token" })),
+            )
+                .into_response();
+        }
+        Err(_) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "Auth lookup failed" })),
+            )
+                .into_response();
+        }
+    };
+    ws.on_upgrade(move |socket| handle_ws_socket(state, member, socket))
+        .into_response()
+}
+
+async fn handle_ws_socket(state: TeamServerState, member: TeamMember, socket: WebSocket) {
+    let (mut ws_tx, mut ws_rx) = socket.split();
+    let mut events_rx = state.events_tx.subscribe();
+    let (kick_tx, mut kick_rx) = oneshot::channel::<()>();
+    state
+        .ws_kick
+        .lock()
+        .unwrap()
+        .entry(member.id.clone())
+        .or_default()
+        .push(kick_tx);
+
+    let snapshot: Vec<PresenceState> = state.presence.lock().unwrap().values().cloned().collect();
+    let _ = ws_tx
+        .send(Message::Text(
+            json!({ "type": "presence_snapshot", "members": snapshot })
+                .to_string()
+                .into(),
+        ))
+        .await;
+
+    loop {
+        tokio::select! {
+            _ = &mut kick_rx => {
+                let _ = ws_tx.send(Message::Close(None)).await;
+                break;
+            }
+            ev = events_rx.recv() => {
+                match ev {
+                    Ok(text) => {
+                        if ws_tx.send(Message::Text(text.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+            incoming = ws_rx.next() => {
+                match incoming {
+                    Some(Ok(Message::Text(txt))) => {
+                        if let Ok(ClientWsMessage::Presence { request_id, field }) =
+                            serde_json::from_str::<ClientWsMessage>(&txt)
+                        {
+                            // Presence stays in memory and carries labels only, never field contents.
+                            let p = PresenceState {
+                                member_id: member.id.clone(),
+                                name: member.name.clone(),
+                                request_id: request_id.filter(|r| !r.trim().is_empty() && r.len() <= 128),
+                                field: sanitize_field_label(field),
+                            };
+                            state.presence.lock().unwrap().insert(member.id.clone(), p.clone());
+                            let _ = state.events_tx.send(
+                                json!({
+                                    "type": "presence",
+                                    "memberId": p.member_id,
+                                    "name": p.name,
+                                    "requestId": p.request_id,
+                                    "field": p.field
+                                })
+                                .to_string(),
+                            );
+                        }
+                    }
+                    Some(Ok(Message::Ping(data))) => {
+                        if ws_tx.send(Message::Pong(data)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    if state.presence.lock().unwrap().remove(&member.id).is_some() {
+        let _ = state.events_tx.send(
+            json!({ "type": "presence_leave", "memberId": member.id }).to_string(),
+        );
     }
 }
 

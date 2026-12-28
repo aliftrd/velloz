@@ -65,6 +65,8 @@ export function CollectionTree() {
     moveRequestStep,
     requestConfirm,
     showToast,
+    teamPresence,
+    teamStatus,
   } = useWorkbenchStore();
 
   const standaloneCol = collections.find((c) => isStandaloneCollection(c)) ?? null;
@@ -624,6 +626,18 @@ export function CollectionTree() {
             >
               {req.name}
             </span>
+            {teamPresence
+              .filter((p) => p.requestId === req.id && p.memberId !== teamStatus?.memberId)
+              .slice(0, 3)
+              .map((p) => (
+                <span
+                  key={p.memberId}
+                  title={`${p.name}${p.field ? ` (${p.field})` : ""}`}
+                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--vz-primary-brand)] text-[9px] font-bold text-white"
+                >
+                  {(p.name.trim()[0] ?? "?").toUpperCase()}
+                </span>
+              ))}
           </button>
         )}
 

@@ -1,10 +1,46 @@
 use crate::state::AppState;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
+use velloz_core::events;
 use velloz_core::importer::{export_postman_environment, export_postman_v21};
 use velloz_core::models::{
     Collection, CookieItem, EnvVariable, Environment, FlowDocument, HistoryEntry, WorkbenchSession,
     Workspace,
 };
+use velloz_core::teamserver::SyncItemType;
+use velloz_core::teamsync::coordinator::{
+    TeamSyncState, keychain_account, load_device_token, queue_collection_upsert,
+    queue_environment_upsert, queue_item_delete, sync_now,
+};
+
+fn spawn_best_effort_sync(app: AppHandle, state: &AppState, workspace_id: String) {
+    let Ok(store) = state.store.lock() else { return };
+    let sync_state: TeamSyncState = store.load_sync_state(&workspace_id).unwrap_or_default();
+    if sync_state.server_url.trim().is_empty() {
+        return;
+    }
+    let store_clone = store.clone();
+    drop(store);
+    let acct = keychain_account(&workspace_id, &sync_state.server_url);
+    let Ok(Some(token)) = load_device_token(&acct) else { return };
+    let http = state.team_sync.http().clone();
+    let status = state.team_sync.connection_status();
+    tauri::async_runtime::spawn(async move {
+        if let Ok(rep) = sync_now(&http, &token, &store_clone, &workspace_id).await {
+            let latest: TeamSyncState = store_clone.load_sync_state(&workspace_id).unwrap_or_default();
+            let _ = app.emit(
+                events::SYNC_EVENT,
+                serde_json::json!({
+                    "workspaceId": workspace_id,
+                    "status": status,
+                    "pushed": rep.pushed,
+                    "pulled": rep.pulled,
+                    "outboxCount": latest.outbox.len(),
+                    "conflicts": rep.conflicts
+                }),
+            );
+        }
+    });
+}
 
 #[tauri::command]
 pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<Workspace>, String> {
@@ -57,23 +93,51 @@ pub fn list_collections(
 
 #[tauri::command]
 pub fn save_collection(
+    app: AppHandle,
     state: State<'_, AppState>,
     collection: Collection,
 ) -> Result<Collection, String> {
-    let store = state.store.lock().map_err(|e| e.to_string())?;
-    store.upsert_collection(collection).map_err(|e| e.to_string())
+    let saved = {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        let saved = store.upsert_collection(collection).map_err(|e| e.to_string())?;
+        let sync_state: TeamSyncState = store
+            .load_sync_state(&saved.workspace_id)
+            .unwrap_or_default();
+        if !sync_state.server_url.trim().is_empty() {
+            let _ = queue_collection_upsert(&store, &saved.workspace_id, &saved);
+        }
+        saved
+    };
+    spawn_best_effort_sync(app, &state, saved.workspace_id.clone());
+    Ok(saved)
 }
 
 #[tauri::command]
 pub fn delete_collection(
+    app: AppHandle,
     state: State<'_, AppState>,
     workspace_id: String,
     collection_id: String,
 ) -> Result<(), String> {
-    let store = state.store.lock().map_err(|e| e.to_string())?;
-    store
-        .delete_collection(&workspace_id, &collection_id)
-        .map_err(|e| e.to_string())
+    {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        let sync_state: TeamSyncState = store.load_sync_state(&workspace_id).unwrap_or_default();
+        if !sync_state.server_url.trim().is_empty() {
+            let _ = queue_item_delete(
+                &store,
+                &workspace_id,
+                SyncItemType::Collection,
+                &collection_id,
+                None,
+                Some(collection_id.clone()),
+            );
+        }
+        store
+            .delete_collection(&workspace_id, &collection_id)
+            .map_err(|e| e.to_string())?;
+    }
+    spawn_best_effort_sync(app, &state, workspace_id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -94,25 +158,53 @@ pub fn list_environments(
 
 #[tauri::command]
 pub fn save_environment(
+    app: AppHandle,
     state: State<'_, AppState>,
     environment: Environment,
 ) -> Result<Environment, String> {
-    let store = state.store.lock().map_err(|e| e.to_string())?;
-    store
-        .upsert_environment(environment)
-        .map_err(|e| e.to_string())
+    let saved = {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        let saved = store
+            .upsert_environment(environment)
+            .map_err(|e| e.to_string())?;
+        let sync_state: TeamSyncState = store
+            .load_sync_state(&saved.workspace_id)
+            .unwrap_or_default();
+        if !sync_state.server_url.trim().is_empty() {
+            let _ = queue_environment_upsert(&store, &saved.workspace_id, &saved);
+        }
+        saved
+    };
+    spawn_best_effort_sync(app, &state, saved.workspace_id.clone());
+    Ok(saved)
 }
 
 #[tauri::command]
 pub fn delete_environment(
+    app: AppHandle,
     state: State<'_, AppState>,
     workspace_id: String,
     environment_id: String,
 ) -> Result<(), String> {
-    let store = state.store.lock().map_err(|e| e.to_string())?;
-    store
-        .delete_environment(&workspace_id, &environment_id)
-        .map_err(|e| e.to_string())
+    {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        let sync_state: TeamSyncState = store.load_sync_state(&workspace_id).unwrap_or_default();
+        if !sync_state.server_url.trim().is_empty() {
+            let _ = queue_item_delete(
+                &store,
+                &workspace_id,
+                SyncItemType::Environment,
+                &environment_id,
+                None,
+                None,
+            );
+        }
+        store
+            .delete_environment(&workspace_id, &environment_id)
+            .map_err(|e| e.to_string())?;
+    }
+    spawn_best_effort_sync(app, &state, workspace_id);
+    Ok(())
 }
 
 #[tauri::command]

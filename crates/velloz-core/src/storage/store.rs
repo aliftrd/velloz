@@ -15,9 +15,14 @@ pub struct LocalStore {
 
 impl LocalStore {
     pub fn open_default() -> Result<Self> {
-        let base = dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("velloz");
+        let base = std::env::var_os("VELLOZ_DATA_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                dirs::data_dir()
+                    .unwrap_or_else(|| PathBuf::from("."))
+                    .join("velloz")
+            });
         Self::open_at(base)
     }
 
