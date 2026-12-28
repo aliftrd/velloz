@@ -547,6 +547,7 @@ mod tests {
             test_script: String::new(),
             folders: vec![],
             requests: vec![req.clone()],
+            revision: 1,
         };
         folder.requests[0].auth = AuthConfig::ApiKey {
             key: "X-API-Key".into(),

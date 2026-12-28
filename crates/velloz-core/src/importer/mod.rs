@@ -234,6 +234,7 @@ fn parse_pm_folder(item: &Value) -> Folder {
         test_script: test,
         folders: Vec::new(),
         requests: Vec::new(),
+        revision: 1,
     };
     if let Some(children) = item["item"].as_array() {
         for ch in children {

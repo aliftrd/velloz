@@ -357,6 +357,7 @@ mod tests {
                 HttpMethod::Post,
                 "https://example.com/login",
             )],
+            revision: 1,
         });
         assert_eq!(collect_run_requests(&col, None).len(), 2);
         assert_eq!(collect_run_requests(&col, Some("f-1")).len(), 1);

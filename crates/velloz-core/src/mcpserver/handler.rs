@@ -260,6 +260,7 @@ impl McpHandler {
                     test_script: String::new(),
                     folders: Vec::new(),
                     requests: Vec::new(),
+                    revision: 1,
                 };
                 col.folders.push(folder.clone());
                 self.store.upsert_collection(col)?;

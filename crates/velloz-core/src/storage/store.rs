@@ -313,6 +313,14 @@ impl LocalStore {
     pub fn save_mcp_settings(&self, settings: &McpSettings) -> Result<()> {
         self.write_json("mcp.json", settings)
     }
+
+    pub fn load_sync_state<T: DeserializeOwned + Default>(&self, workspace_id: &str) -> Result<T> {
+        self.read_json(&format!("workspaces/{workspace_id}/sync_state.json"))
+    }
+
+    pub fn save_sync_state<T: Serialize>(&self, workspace_id: &str, state: &T) -> Result<()> {
+        self.write_json(&format!("workspaces/{workspace_id}/sync_state.json"), state)
+    }
 }
 
 #[cfg(test)]

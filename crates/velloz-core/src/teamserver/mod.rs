@@ -1,7 +1,12 @@
+use crate::models::{Collection, Environment, Folder, RequestItem};
+use crate::storage::secrets::{
+    sanitize_collection_for_sync, sanitize_environment_for_sync, sanitize_folder_for_sync,
+    sanitize_request_for_sync,
+};
 use anyhow::{Context, Result};
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, Path, State},
+    extract::{ConnectInfo, Path, Query, State},
     http::{HeaderMap, StatusCode, header},
     routing::{delete, get, post},
 };
@@ -16,6 +21,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::Path as FsPath;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
+use tokio::sync::broadcast;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -177,7 +183,25 @@ impl TeamDb {
                  used_at TEXT,
                  used_by TEXT,
                  revoked_at TEXT
-             );",
+             );
+             CREATE TABLE IF NOT EXISTS meta (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS sync_items (
+                 item_type TEXT NOT NULL,
+                 item_id TEXT NOT NULL,
+                 parent_id TEXT,
+                 collection_id TEXT,
+                 payload TEXT NOT NULL,
+                 revision INTEGER NOT NULL,
+                 deleted INTEGER NOT NULL DEFAULT 0,
+                 updated_seq INTEGER NOT NULL,
+                 updated_by TEXT NOT NULL,
+                 updated_at TEXT NOT NULL,
+                 PRIMARY KEY (item_type, item_id)
+             );
+             CREATE INDEX IF NOT EXISTS idx_sync_items_seq ON sync_items(updated_seq);",
         )?;
         Ok(())
     }
@@ -303,13 +327,16 @@ impl RateLimiter {
 #[derive(Clone)]
 pub struct TeamServerState {
     pub db: TeamDb,
+    pub events_tx: broadcast::Sender<String>,
     rate_limiter: Arc<RateLimiter>,
 }
 
 impl TeamServerState {
     pub fn new(db: TeamDb) -> Self {
+        let (events_tx, _) = broadcast::channel(256);
         Self {
             db,
+            events_tx,
             rate_limiter: Arc::new(RateLimiter::new(10, 60)),
         }
     }
@@ -327,6 +354,8 @@ pub fn build_team_server_router(db: TeamDb) -> Router {
         .route("/api/invites/{id}", delete(revoke_invite))
         .route("/api/members", get(list_members))
         .route("/api/members/{id}", delete(revoke_member))
+        .route("/api/sync/push", post(sync_push))
+        .route("/api/sync/pull", get(sync_pull))
         .with_state(state)
 }
 
@@ -786,6 +815,378 @@ async fn revoke_member(
     match res {
         Ok(0) => err_resp(StatusCode::NOT_FOUND, "Member not found or already revoked"),
         Ok(_) => (StatusCode::OK, Json(json!({ "revoked": true, "id": id }))),
+        Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SyncItemType {
+    Collection,
+    Folder,
+    Request,
+    Environment,
+}
+
+impl SyncItemType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Collection => "collection",
+            Self::Folder => "folder",
+            Self::Request => "request",
+            Self::Environment => "environment",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Option<Self> {
+        match s {
+            "collection" => Some(Self::Collection),
+            "folder" => Some(Self::Folder),
+            "request" => Some(Self::Request),
+            "environment" => Some(Self::Environment),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushItem {
+    pub item_type: SyncItemType,
+    pub item_id: String,
+    pub parent_id: Option<String>,
+    pub collection_id: Option<String>,
+    pub base_revision: u64,
+    pub deleted: bool,
+    pub payload: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncPushPayload {
+    pub items: Vec<PushItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncItemRecord {
+    pub seq: u64,
+    pub item_type: SyncItemType,
+    pub item_id: String,
+    pub parent_id: Option<String>,
+    pub collection_id: Option<String>,
+    pub revision: u64,
+    pub deleted: bool,
+    pub payload: Value,
+    pub updated_by: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncConflictInfo {
+    pub item_type: SyncItemType,
+    pub item_id: String,
+    pub parent_id: Option<String>,
+    pub collection_id: Option<String>,
+    pub client_base_revision: u64,
+    pub server_revision: u64,
+    pub server_deleted: bool,
+    pub server_payload: Value,
+}
+
+#[derive(Deserialize)]
+struct PullQuery {
+    #[serde(default)]
+    since: u64,
+}
+
+fn sanitize_sync_payload(item_type: &SyncItemType, payload: Option<Value>) -> Result<Value, String> {
+    let raw = payload.unwrap_or_else(|| json!({}));
+    match item_type {
+        SyncItemType::Collection => {
+            let col: Collection = serde_json::from_value(raw)
+                .map_err(|e| format!("invalid collection payload: {e}"))?;
+            let mut s = sanitize_collection_for_sync(&col);
+            s.folders.clear();
+            s.requests.clear();
+            serde_json::to_value(s).map_err(|e| e.to_string())
+        }
+        SyncItemType::Folder => {
+            let fld: Folder = serde_json::from_value(raw)
+                .map_err(|e| format!("invalid folder payload: {e}"))?;
+            let mut s = sanitize_folder_for_sync(&fld);
+            s.folders.clear();
+            s.requests.clear();
+            serde_json::to_value(s).map_err(|e| e.to_string())
+        }
+        SyncItemType::Request => {
+            let req: RequestItem = serde_json::from_value(raw)
+                .map_err(|e| format!("invalid request payload: {e}"))?;
+            serde_json::to_value(sanitize_request_for_sync(&req)).map_err(|e| e.to_string())
+        }
+        SyncItemType::Environment => {
+            let env: Environment = serde_json::from_value(raw)
+                .map_err(|e| format!("invalid environment payload: {e}"))?;
+            serde_json::to_value(sanitize_environment_for_sync(&env)).map_err(|e| e.to_string())
+        }
+    }
+}
+
+fn next_seq(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<u64> {
+    let cur: u64 = tx
+        .query_row("SELECT value FROM meta WHERE key = 'sync_seq'", [], |r| {
+            let v: String = r.get(0)?;
+            Ok(v.parse::<u64>().unwrap_or(0))
+        })
+        .optional()?
+        .unwrap_or(0);
+    let next = cur + 1;
+    tx.execute(
+        "INSERT INTO meta (key, value) VALUES ('sync_seq', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![next.to_string()],
+    )?;
+    Ok(next)
+}
+
+fn strip_revision_field(v: &Value) -> Value {
+    let mut c = v.clone();
+    if let Some(obj) = c.as_object_mut() {
+        obj.remove("revision");
+    }
+    c
+}
+
+async fn sync_push(
+    State(state): State<TeamServerState>,
+    headers: HeaderMap,
+    Json(body): Json<SyncPushPayload>,
+) -> (StatusCode, Json<Value>) {
+    let member = match require_auth(&state, &headers) {
+        Ok(m) => m,
+        Err(e) => return e,
+    };
+    if !member.role.can_write() {
+        return err_resp(StatusCode::FORBIDDEN, "Editor or owner role required to push");
+    }
+
+    let mut prepared = Vec::with_capacity(body.items.len());
+    for item in body.items {
+        if item.item_id.trim().is_empty() {
+            return err_resp(StatusCode::BAD_REQUEST, "itemId cannot be empty");
+        }
+        let sanitized = if item.deleted {
+            json!({})
+        } else {
+            match sanitize_sync_payload(&item.item_type, item.payload) {
+                Ok(v) => v,
+                Err(msg) => return err_resp(StatusCode::BAD_REQUEST, &msg),
+            }
+        };
+        prepared.push((item.item_type, item.item_id, item.parent_id, item.collection_id, item.base_revision, item.deleted, sanitized));
+    }
+
+    let now = now_iso();
+    let res: Result<(u64, Vec<Value>, Vec<SyncConflictInfo>, Vec<String>), rusqlite::Error> = (|| {
+        let mut conn = state.db.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        let mut applied = Vec::new();
+        let mut conflicts = Vec::new();
+        let mut broadcasts = Vec::new();
+
+        for (item_type, item_id, parent_id, collection_id, base_rev, deleted, sanitized) in prepared {
+            let existing: Option<(i64, i64, String, Option<String>, Option<String>)> = tx
+                .query_row(
+                    "SELECT revision, deleted, payload, parent_id, collection_id
+                     FROM sync_items WHERE item_type = ?1 AND item_id = ?2",
+                    params![item_type.as_str(), item_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                )
+                .optional()?;
+
+            let cur_rev = existing.as_ref().map(|e| e.0 as u64).unwrap_or(0);
+            if let Some((_, existing_del, existing_payload_s, existing_par, existing_col)) = &existing {
+                let same_meta = existing_par == &parent_id && existing_col == &collection_id;
+                let existing_val: Value =
+                    serde_json::from_str(existing_payload_s).unwrap_or_else(|_| json!({}));
+                let same_deleted = (*existing_del != 0) == deleted;
+                let same_body = if deleted {
+                    same_deleted
+                } else {
+                    same_deleted
+                        && strip_revision_field(&existing_val) == strip_revision_field(&sanitized)
+                };
+                if same_meta && same_body {
+                    applied.push(json!({
+                        "seq": 0,
+                        "itemType": item_type,
+                        "itemId": item_id,
+                        "revision": cur_rev,
+                        "deleted": deleted,
+                        "unchanged": true
+                    }));
+                    continue;
+                }
+            }
+            if base_rev != cur_rev {
+                let (server_deleted, server_payload, s_parent, s_col) = match existing {
+                    Some((_, d, p, par, col)) => (
+                        d != 0,
+                        serde_json::from_str(&p).unwrap_or_else(|_| json!({})),
+                        par,
+                        col,
+                    ),
+                    None => (false, json!({}), None, None),
+                };
+                conflicts.push(SyncConflictInfo {
+                    item_type,
+                    item_id,
+                    parent_id: s_parent,
+                    collection_id: s_col,
+                    client_base_revision: base_rev,
+                    server_revision: cur_rev,
+                    server_deleted,
+                    server_payload,
+                });
+                continue;
+            }
+
+            let seq = next_seq(&tx)?;
+            let new_rev = cur_rev + 1;
+            let payload_str = serde_json::to_string(&sanitized).unwrap_or_else(|_| "{}".into());
+            tx.execute(
+                "INSERT INTO sync_items
+                    (item_type, item_id, parent_id, collection_id, payload, revision, deleted, updated_seq, updated_by, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(item_type, item_id) DO UPDATE SET
+                    parent_id = excluded.parent_id,
+                    collection_id = excluded.collection_id,
+                    payload = excluded.payload,
+                    revision = excluded.revision,
+                    deleted = excluded.deleted,
+                    updated_seq = excluded.updated_seq,
+                    updated_by = excluded.updated_by,
+                    updated_at = excluded.updated_at",
+                params![
+                    item_type.as_str(),
+                    item_id,
+                    parent_id,
+                    collection_id,
+                    payload_str,
+                    new_rev as i64,
+                    if deleted { 1i64 } else { 0i64 },
+                    seq as i64,
+                    member.id,
+                    now
+                ],
+            )?;
+            applied.push(json!({
+                "seq": seq,
+                "itemType": item_type,
+                "itemId": item_id,
+                "revision": new_rev,
+                "deleted": deleted
+            }));
+            broadcasts.push(
+                json!({
+                    "type": "sync_update",
+                    "seq": seq,
+                    "itemType": item_type,
+                    "itemId": item_id,
+                    "revision": new_rev,
+                    "deleted": deleted,
+                    "by": member.id
+                })
+                .to_string(),
+            );
+        }
+
+        let latest_seq: u64 = tx
+            .query_row("SELECT value FROM meta WHERE key = 'sync_seq'", [], |r| {
+                let v: String = r.get(0)?;
+                Ok(v.parse::<u64>().unwrap_or(0))
+            })
+            .optional()?
+            .unwrap_or(0);
+        tx.commit()?;
+        Ok((latest_seq, applied, conflicts, broadcasts))
+    })();
+
+    match res {
+        Ok((seq, applied, conflicts, broadcasts)) => {
+            for msg in broadcasts {
+                let _ = state.events_tx.send(msg);
+            }
+            let status = if conflicts.is_empty() {
+                StatusCode::OK
+            } else {
+                StatusCode::CONFLICT
+            };
+            (
+                status,
+                Json(json!({ "seq": seq, "applied": applied, "conflicts": conflicts })),
+            )
+        }
+        Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    }
+}
+
+async fn sync_pull(
+    State(state): State<TeamServerState>,
+    headers: HeaderMap,
+    Query(query): Query<PullQuery>,
+) -> (StatusCode, Json<Value>) {
+    if let Err(e) = require_auth(&state, &headers) {
+        return e;
+    }
+    let conn = state.db.conn.lock().unwrap();
+    let latest_seq: u64 = conn
+        .query_row("SELECT value FROM meta WHERE key = 'sync_seq'", [], |r| {
+            let v: String = r.get(0)?;
+            Ok(v.parse::<u64>().unwrap_or(0))
+        })
+        .optional()
+        .unwrap_or(None)
+        .unwrap_or(0);
+
+    let mut stmt = match conn.prepare(
+        "SELECT updated_seq, item_type, item_id, parent_id, collection_id, revision, deleted, payload, updated_by, updated_at
+         FROM sync_items
+         WHERE updated_seq > ?1
+         ORDER BY updated_seq ASC",
+    ) {
+        Ok(s) => s,
+        Err(e) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    };
+
+    let rows = stmt
+        .query_map(params![query.since as i64], |r| {
+            let seq: i64 = r.get(0)?;
+            let item_type_s: String = r.get(1)?;
+            let rev: i64 = r.get(5)?;
+            let deleted: i64 = r.get(6)?;
+            let payload_s: String = r.get(7)?;
+            Ok(SyncItemRecord {
+                seq: seq as u64,
+                item_type: SyncItemType::from_db(&item_type_s).unwrap_or(SyncItemType::Request),
+                item_id: r.get(2)?,
+                parent_id: r.get(3)?,
+                collection_id: r.get(4)?,
+                revision: rev as u64,
+                deleted: deleted != 0,
+                payload: serde_json::from_str(&payload_s).unwrap_or_else(|_| json!({})),
+                updated_by: r.get(8)?,
+                updated_at: r.get(9)?,
+            })
+        })
+        .and_then(|iter| iter.collect::<rusqlite::Result<Vec<_>>>());
+
+    match rows {
+        Ok(items) => (
+            StatusCode::OK,
+            Json(json!({ "seq": latest_seq, "items": items })),
+        ),
         Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     }
 }

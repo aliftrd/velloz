@@ -149,6 +149,7 @@ export interface RequestItem {
   testScript: string;
   settings?: RequestSettings;
   examples?: SavedExample[];
+  revision?: number;
 }
 
 export interface Folder {
@@ -156,6 +157,7 @@ export interface Folder {
   name: string;
   folders: Folder[];
   requests: RequestItem[];
+  revision?: number;
 }
 
 export interface Collection {

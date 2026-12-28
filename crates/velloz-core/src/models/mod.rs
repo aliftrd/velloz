@@ -266,6 +266,8 @@ pub struct RequestItem {
     pub settings: RequestSettings,
     #[serde(default)]
     pub examples: Vec<SavedExample>,
+    #[serde(default = "default_revision")]
+    pub revision: u64,
 }
 
 fn default_protocol() -> String {
@@ -289,6 +291,7 @@ impl RequestItem {
             test_script: String::new(),
             settings: RequestSettings::default(),
             examples: Vec::new(),
+            revision: 1,
         }
     }
 }
@@ -310,6 +313,8 @@ pub struct Folder {
     pub folders: Vec<Folder>,
     #[serde(default)]
     pub requests: Vec<RequestItem>,
+    #[serde(default = "default_revision")]
+    pub revision: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
