@@ -6,11 +6,45 @@ Cargo.lock
 # Node / Frontend
 node_modules/
 dist/
+build/
+out/
 .vite/
 *.local
+*.log
 
-# Tauri
+# Tauri & Bundle Artifacts
 src-tauri/gen/
+*.app
+*.dmg
+*.msi
+*.exe
+*.AppImage
+*.deb
+*.rpm
+*.sig
+
+# Secrets, Env & Signing Keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets.json
+secrets.yaml
+secrets.yml
+secrets.toml
+secrets.env
+secrets.txt
+*credentials*.json
+service-account*.json
+google-services.json
+GoogleService-Info.plist
+firebase-debug.log
+.cursor/mcp.json
 
 # CodeGraph local index
 .codegraph/
