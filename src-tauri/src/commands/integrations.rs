@@ -20,25 +20,122 @@ use velloz_core::storage::secrets::{
 };
 use velloz_core::teamserver::{SyncItemType, TeamRole};
 use velloz_core::teamsync::coordinator::{
-    ConflictChoice, TeamSyncState, delete_device_token, keychain_account, load_device_token,
-    queue_collection_upsert, queue_environment_upsert, resolve_conflict, store_device_token,
-    sync_now,
+    ConflictChoice, TeamSyncRuntime, TeamSyncState, delete_device_token, keychain_account,
+    load_device_token, queue_collection_upsert, queue_environment_upsert, resolve_conflict,
+    store_device_token, sync_now,
 };
+use velloz_core::teamsync::firebase::{self as fb, FirebaseRuntimeConfig};
+
+pub(crate) fn embedded_firebase_config() -> FirebaseRuntimeConfig {
+    let database_url = option_env!("VELLOZ_FIREBASE_DATABASE_URL")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .or_else(|| {
+            std::env::var("VELLOZ_FIREBASE_DATABASE_URL")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or_default();
+    let api_key = option_env!("VELLOZ_FIREBASE_API_KEY")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .or_else(|| {
+            std::env::var("VELLOZ_FIREBASE_API_KEY")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or_default();
+    FirebaseRuntimeConfig {
+        database_url,
+        api_key,
+    }
+}
+
+pub(crate) async fn get_firebase_auth_tuple(
+    team_sync: &TeamSyncRuntime,
+) -> Result<(FirebaseRuntimeConfig, String, String, String, String), String> {
+    let fb_cfg = embedded_firebase_config();
+    if !fb_cfg.is_configured() {
+        return Err("Firebase RTDB is not configured in this build.".into());
+    }
+    let google_cfg = embedded_google_config();
+    let mut session = load_google_session()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Please sign in with Google first.".to_string())?;
+    let (uid, id_token) = fb::ensure_firebase_auth(team_sync.http(), &fb_cfg, &google_cfg, &mut session)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok((
+        fb_cfg,
+        uid,
+        id_token,
+        session.user.name,
+        session.user.email,
+    ))
+}
+
+pub(crate) fn start_firebase_listener(
+    app: AppHandle,
+    state: &AppState,
+    workspace_id: String,
+    database_url: String,
+    remote_workspace_id: String,
+    uid: String,
+    member_name: String,
+) {
+    let Ok(store) = state.store.lock() else { return };
+    let store_clone = store.clone();
+    drop(store);
+    let ts_tok = state.team_sync.clone();
+    let app_sync = app.clone();
+    let app_pres = app;
+    state.team_sync.start_firebase(
+        store_clone,
+        workspace_id,
+        database_url,
+        remote_workspace_id,
+        uid,
+        member_name,
+        move || {
+            let ts = ts_tok.clone();
+            Box::pin(async move {
+                let (_, _, tok, _, _) = get_firebase_auth_tuple(&ts).await?;
+                Ok(tok)
+            })
+        },
+        move |ev| {
+            let _ = app_sync.emit(events::SYNC_EVENT, ev);
+        },
+        move |list| {
+            let _ = app_pres.emit(events::TEAM_PRESENCE, list);
+        },
+    );
+}
 
 fn build_status_json(state: &AppState, workspace_id: &str) -> Result<Value, String> {
     let store = state.store.lock().map_err(|e| e.to_string())?;
     let sync_state: TeamSyncState = store
         .load_sync_state(workspace_id)
         .map_err(|e| e.to_string())?;
-    let conn_status = if sync_state.server_url.trim().is_empty() {
+    let has_remote =
+        !sync_state.server_url.trim().is_empty() || sync_state.remote_workspace_id.is_some();
+    let conn_status = if !has_remote {
         "offline".to_string()
     } else if state.team_sync.active_workspace_id().as_deref() == Some(workspace_id) {
         state.team_sync.connection_status()
     } else {
         "offline".to_string()
     };
+    let fb_cfg = embedded_firebase_config();
     Ok(json!({
         "status": conn_status,
+        "provider": sync_state.provider,
+        "inviteCode": sync_state.invite_code,
+        "firebaseConfigured": fb_cfg.is_configured(),
         "serverUrl": sync_state.server_url,
         "remoteWorkspaceId": sync_state.remote_workspace_id,
         "remoteWorkspaceName": sync_state.remote_workspace_name,
@@ -214,12 +311,113 @@ pub fn team_disconnect(
 }
 
 #[tauri::command]
+pub async fn firebase_create_team(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    workspace_id: String,
+    workspace_name: String,
+) -> Result<Value, String> {
+    let (fb_cfg, uid, id_token, name, email) =
+        get_firebase_auth_tuple(&state.team_sync).await?;
+    let store = state.store.lock().map_err(|e| e.to_string())?.clone();
+    let sync_state = fb::create_workspace(
+        state.team_sync.http(),
+        &fb_cfg.database_url,
+        &id_token,
+        &uid,
+        &name,
+        &email,
+        &workspace_name,
+        &store,
+        &workspace_id,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    if let Some(remote_id) = sync_state.remote_workspace_id {
+        start_firebase_listener(
+            app,
+            &state,
+            workspace_id.clone(),
+            fb_cfg.database_url,
+            remote_id,
+            uid,
+            name,
+        );
+    }
+    build_status_json(&state, &workspace_id)
+}
+
+#[tauri::command]
+pub async fn firebase_join_team(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    workspace_id: String,
+    invite_code: String,
+) -> Result<Value, String> {
+    let (fb_cfg, uid, id_token, name, email) =
+        get_firebase_auth_tuple(&state.team_sync).await?;
+    let store = state.store.lock().map_err(|e| e.to_string())?.clone();
+    let sync_state = fb::join_workspace(
+        state.team_sync.http(),
+        &fb_cfg.database_url,
+        &id_token,
+        &uid,
+        &name,
+        &email,
+        &invite_code,
+        &store,
+        &workspace_id,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    if let Some(remote_id) = sync_state.remote_workspace_id {
+        start_firebase_listener(
+            app,
+            &state,
+            workspace_id.clone(),
+            fb_cfg.database_url,
+            remote_id,
+            uid,
+            name,
+        );
+    }
+    build_status_json(&state, &workspace_id)
+}
+
+#[tauri::command]
 pub async fn team_create_invite(
     state: State<'_, AppState>,
     workspace_id: String,
     role: String,
     expires_in_days: Option<i64>,
 ) -> Result<Value, String> {
+    let sync_state: TeamSyncState = state
+        .store
+        .lock()
+        .map_err(|e| e.to_string())?
+        .load_sync_state(&workspace_id)
+        .map_err(|e| e.to_string())?;
+    if sync_state.provider.as_deref() == Some("firebase") {
+        let remote_id = sync_state
+            .remote_workspace_id
+            .ok_or_else(|| "Missing remote workspace ID".to_string())?;
+        let ws_name = sync_state
+            .remote_workspace_name
+            .unwrap_or_else(|| "Team Workspace".into());
+        let (fb_cfg, uid, id_token, _, _) =
+            get_firebase_auth_tuple(&state.team_sync).await?;
+        return fb::create_invite(
+            state.team_sync.http(),
+            &fb_cfg.database_url,
+            &id_token,
+            &remote_id,
+            &ws_name,
+            &uid,
+            TeamRole::from_db(&role),
+        )
+        .await
+        .map_err(|e| e.to_string());
+    }
     let (base, token) = load_team_auth(&state, &workspace_id)?;
     let resp = state
         .team_sync
@@ -243,6 +441,15 @@ pub async fn team_list_invites(
     state: State<'_, AppState>,
     workspace_id: String,
 ) -> Result<Value, String> {
+    let sync_state: TeamSyncState = state
+        .store
+        .lock()
+        .map_err(|e| e.to_string())?
+        .load_sync_state(&workspace_id)
+        .map_err(|e| e.to_string())?;
+    if sync_state.provider.as_deref() == Some("firebase") {
+        return Ok(json!([]));
+    }
     let (base, token) = load_team_auth(&state, &workspace_id)?;
     let resp = state
         .team_sync
@@ -288,6 +495,28 @@ pub async fn team_list_members(
     state: State<'_, AppState>,
     workspace_id: String,
 ) -> Result<Value, String> {
+    let sync_state: TeamSyncState = state
+        .store
+        .lock()
+        .map_err(|e| e.to_string())?
+        .load_sync_state(&workspace_id)
+        .map_err(|e| e.to_string())?;
+    if sync_state.provider.as_deref() == Some("firebase") {
+        let remote_id = sync_state
+            .remote_workspace_id
+            .ok_or_else(|| "Missing remote workspace ID".to_string())?;
+        let (fb_cfg, _, id_token, _, _) =
+            get_firebase_auth_tuple(&state.team_sync).await?;
+        let list = fb::list_members(
+            state.team_sync.http(),
+            &fb_cfg.database_url,
+            &id_token,
+            &remote_id,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        return serde_json::to_value(list).map_err(|e| e.to_string());
+    }
     let (base, token) = load_team_auth(&state, &workspace_id)?;
     let resp = state
         .team_sync
@@ -311,6 +540,29 @@ pub async fn team_revoke_member(
     workspace_id: String,
     member_id: String,
 ) -> Result<Value, String> {
+    let sync_state: TeamSyncState = state
+        .store
+        .lock()
+        .map_err(|e| e.to_string())?
+        .load_sync_state(&workspace_id)
+        .map_err(|e| e.to_string())?;
+    if sync_state.provider.as_deref() == Some("firebase") {
+        let remote_id = sync_state
+            .remote_workspace_id
+            .ok_or_else(|| "Missing remote workspace ID".to_string())?;
+        let (fb_cfg, _, id_token, _, _) =
+            get_firebase_auth_tuple(&state.team_sync).await?;
+        fb::revoke_member(
+            state.team_sync.http(),
+            &fb_cfg.database_url,
+            &id_token,
+            &remote_id,
+            &member_id,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        return Ok(json!({ "revoked": true, "id": member_id }));
+    }
     let (base, token) = load_team_auth(&state, &workspace_id)?;
     let resp = state
         .team_sync
@@ -334,8 +586,42 @@ pub async fn team_sync_now(
     state: State<'_, AppState>,
     workspace_id: String,
 ) -> Result<Value, String> {
-    let (_, token) = load_team_auth(&state, &workspace_id)?;
     let store = state.store.lock().map_err(|e| e.to_string())?.clone();
+    let sync_state: TeamSyncState = store
+        .load_sync_state(&workspace_id)
+        .map_err(|e| e.to_string())?;
+    if sync_state.provider.as_deref() == Some("firebase") {
+        let remote_id = sync_state
+            .remote_workspace_id
+            .ok_or_else(|| "Missing remote workspace ID".to_string())?;
+        let (fb_cfg, _, id_token, _, _) =
+            get_firebase_auth_tuple(&state.team_sync).await?;
+        let (pulled, pres) = fb::pull_workspace(
+            state.team_sync.http(),
+            &fb_cfg.database_url,
+            &id_token,
+            &remote_id,
+            &store,
+            &workspace_id,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        let status_val = build_status_json(&state, &workspace_id)?;
+        let _ = app.emit(events::TEAM_PRESENCE, pres);
+        let _ = app.emit(
+            events::SYNC_EVENT,
+            json!({
+                "workspaceId": workspace_id,
+                "status": "connected",
+                "pushed": 0,
+                "pulled": pulled,
+                "outboxCount": 0,
+                "conflicts": [],
+            }),
+        );
+        return Ok(status_val);
+    }
+    let (_, token) = load_team_auth(&state, &workspace_id)?;
     let rep = sync_now(state.team_sync.http(), &token, &store, &workspace_id)
         .await
         .map_err(|e| e.to_string())?;
@@ -404,7 +690,7 @@ pub fn team_send_presence(
 }
 
 // Embedded at compile time via env (e.g. GitHub Actions secrets); users cannot override it in UI.
-fn embedded_google_config() -> GoogleOAuthConfig {
+pub(crate) fn embedded_google_config() -> GoogleOAuthConfig {
     let client_id = option_env!("VELLOZ_GOOGLE_CLIENT_ID")
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -466,12 +752,15 @@ pub async fn google_auth_get_state() -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn google_auth_login(app: AppHandle) -> Result<GoogleAuthUser, String> {
+pub async fn google_auth_login(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<GoogleAuthUser, String> {
     let cfg = embedded_google_config();
     if cfg.client_id.trim().is_empty() {
         return Err("Google OAuth is not configured in this build.".to_string());
     }
-    let session = run_google_pkce_login(
+    let mut session = run_google_pkce_login(
         &cfg,
         GOOGLE_AUTH_URL,
         GOOGLE_TOKEN_URL,
@@ -485,6 +774,10 @@ pub async fn google_auth_login(app: AppHandle) -> Result<GoogleAuthUser, String>
     )
     .await
     .map_err(|e| e.to_string())?;
+    let fb_cfg = embedded_firebase_config();
+    if fb_cfg.is_configured() {
+        let _ = fb::ensure_firebase_auth(state.team_sync.http(), &fb_cfg, &cfg, &mut session).await;
+    }
     save_google_session(&session).map_err(|e| e.to_string())?;
     Ok(session.user)
 }

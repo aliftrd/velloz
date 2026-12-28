@@ -491,6 +491,9 @@ export interface TeamMemberSummary {
 
 export interface TeamSyncStatus {
   status: TeamConnectionStatus;
+  provider?: "firebase" | "server" | null;
+  inviteCode?: string | null;
+  firebaseConfigured?: boolean;
   serverUrl: string;
   remoteWorkspaceId?: string | null;
   remoteWorkspaceName?: string | null;

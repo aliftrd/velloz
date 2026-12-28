@@ -490,16 +490,6 @@ export function TopBar() {
 
         <button
           type="button"
-          title="Import Postman v2.1, OpenAPI, cURL"
-          onClick={() => setImportModalOpen(true)}
-          className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
-        >
-          <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
-          <span>Import</span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => setEnvModalOpen(true)}
           title="Switch or Quick-Edit Active Environment (CMD + E)"
           className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--vz-border-subtle)] px-3 text-xs font-semibold transition-colors duration-150"
@@ -521,12 +511,22 @@ export function TopBar() {
 
         <button
           type="button"
-          aria-label="Variables quick inspector"
-          onClick={() => setVarsInspectorOpen(true)}
-          className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+          aria-label="Import"
+          title="Import Postman v2.1, OpenAPI, cURL"
+          onClick={() => setImportModalOpen(true)}
+          className="vz-btn-pill inline-flex h-9 w-9 items-center justify-center rounded-full"
         >
-          <Braces className="h-3.5 w-3.5" strokeWidth={1.75} />
-          <span>Vars</span>
+          <Upload className="h-4 w-4" strokeWidth={1.75} />
+        </button>
+
+        <button
+          type="button"
+          aria-label="Variables quick inspector"
+          title="Variables"
+          onClick={() => setVarsInspectorOpen(true)}
+          className="vz-btn-pill inline-flex h-9 w-9 items-center justify-center rounded-full"
+        >
+          <Braces className="h-4 w-4" strokeWidth={1.75} />
         </button>
 
         <button
@@ -534,10 +534,11 @@ export function TopBar() {
           aria-label="Team sync status"
           title={`Team Sync: ${teamStatus?.status ?? "offline"}`}
           onClick={() => setTeamModalOpen(true)}
-          className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+          className="vz-btn-pill relative inline-flex h-9 w-9 items-center justify-center rounded-full"
         >
+          <Users className="h-4 w-4" strokeWidth={1.75} />
           <span
-            className="h-2 w-2 rounded-full"
+            className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-[var(--vz-surface)]"
             style={{
               backgroundColor:
                 teamStatus?.status === "connected"
@@ -549,22 +550,7 @@ export function TopBar() {
                       : "var(--vz-text-muted)",
             }}
           />
-          <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
-          {teamStatus && teamStatus.conflicts.length > 0 && (
-            <span className="rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white">
-              {teamStatus.conflicts.length}
-            </span>
-          )}
         </button>
-
-        {authUser && (
-          <div
-            title={authUser.email}
-            className="hidden h-9 max-w-[160px] items-center rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-xs font-semibold text-[var(--vz-text-primary)] md:inline-flex"
-          >
-            <span className="truncate">{authUser.name}</span>
-          </div>
-        )}
 
         {/* Layout Preferences & Tools Popover */}
         <div className="relative">

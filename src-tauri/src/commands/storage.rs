@@ -1,3 +1,4 @@
+use crate::commands::integrations::get_firebase_auth_tuple;
 use crate::state::AppState;
 use tauri::{AppHandle, Emitter, State};
 use velloz_core::events;
@@ -13,6 +14,7 @@ use velloz_core::teamsync::coordinator::{
     TeamSyncState, keychain_account, load_device_token, queue_collection_upsert,
     queue_environment_upsert, queue_item_delete, sync_now,
 };
+use velloz_core::teamsync::firebase as fb;
 
 fn spawn_best_effort_sync(app: AppHandle, state: &AppState, workspace_id: String) {
     let Ok(store) = state.store.lock() else { return };
@@ -99,18 +101,32 @@ pub fn save_collection(
     state: State<'_, AppState>,
     collection: Collection,
 ) -> Result<Collection, String> {
-    let saved = {
+    let (saved, fb_remote) = {
         let store = state.store.lock().map_err(|e| e.to_string())?;
         let saved = store.upsert_collection(collection).map_err(|e| e.to_string())?;
         let sync_state: TeamSyncState = store
             .load_sync_state(&saved.workspace_id)
             .unwrap_or_default();
-        if !sync_state.server_url.trim().is_empty() {
-            let _ = queue_collection_upsert(&store, &saved.workspace_id, &saved);
+        if sync_state.provider.as_deref() == Some("firebase") {
+            (saved, sync_state.remote_workspace_id)
+        } else {
+            if !sync_state.server_url.trim().is_empty() {
+                let _ = queue_collection_upsert(&store, &saved.workspace_id, &saved);
+            }
+            (saved, None)
         }
-        saved
     };
-    spawn_best_effort_sync(app, &state, saved.workspace_id.clone());
+    if let Some(remote_id) = fb_remote {
+        let ts = state.team_sync.clone();
+        let col_clone = saved.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Ok((fb_cfg, _, tok, _, _)) = get_firebase_auth_tuple(&ts).await {
+                let _ = fb::push_collection(ts.http(), &fb_cfg.database_url, &tok, &remote_id, &col_clone).await;
+            }
+        });
+    } else {
+        spawn_best_effort_sync(app, &state, saved.workspace_id.clone());
+    }
     Ok(saved)
 }
 
@@ -121,24 +137,39 @@ pub fn delete_collection(
     workspace_id: String,
     collection_id: String,
 ) -> Result<(), String> {
-    {
+    let fb_remote = {
         let store = state.store.lock().map_err(|e| e.to_string())?;
         let sync_state: TeamSyncState = store.load_sync_state(&workspace_id).unwrap_or_default();
-        if !sync_state.server_url.trim().is_empty() {
-            let _ = queue_item_delete(
-                &store,
-                &workspace_id,
-                SyncItemType::Collection,
-                &collection_id,
-                None,
-                Some(collection_id.clone()),
-            );
-        }
+        let remote = if sync_state.provider.as_deref() == Some("firebase") {
+            sync_state.remote_workspace_id
+        } else {
+            if !sync_state.server_url.trim().is_empty() {
+                let _ = queue_item_delete(
+                    &store,
+                    &workspace_id,
+                    SyncItemType::Collection,
+                    &collection_id,
+                    None,
+                    Some(collection_id.clone()),
+                );
+            }
+            None
+        };
         store
             .delete_collection(&workspace_id, &collection_id)
             .map_err(|e| e.to_string())?;
+        remote
+    };
+    if let Some(remote_id) = fb_remote {
+        let ts = state.team_sync.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Ok((fb_cfg, _, tok, _, _)) = get_firebase_auth_tuple(&ts).await {
+                let _ = fb::delete_collection(ts.http(), &fb_cfg.database_url, &tok, &remote_id, &collection_id).await;
+            }
+        });
+    } else {
+        spawn_best_effort_sync(app, &state, workspace_id);
     }
-    spawn_best_effort_sync(app, &state, workspace_id);
     Ok(())
 }
 
@@ -174,7 +205,7 @@ pub fn save_environment(
     state: State<'_, AppState>,
     environment: Environment,
 ) -> Result<Environment, String> {
-    let saved = {
+    let (saved, fb_remote) = {
         let store = state.store.lock().map_err(|e| e.to_string())?;
         let saved = store
             .upsert_environment(environment)
@@ -182,12 +213,26 @@ pub fn save_environment(
         let sync_state: TeamSyncState = store
             .load_sync_state(&saved.workspace_id)
             .unwrap_or_default();
-        if !sync_state.server_url.trim().is_empty() {
-            let _ = queue_environment_upsert(&store, &saved.workspace_id, &saved);
+        if sync_state.provider.as_deref() == Some("firebase") {
+            (saved, sync_state.remote_workspace_id)
+        } else {
+            if !sync_state.server_url.trim().is_empty() {
+                let _ = queue_environment_upsert(&store, &saved.workspace_id, &saved);
+            }
+            (saved, None)
         }
-        saved
     };
-    spawn_best_effort_sync(app, &state, saved.workspace_id.clone());
+    if let Some(remote_id) = fb_remote {
+        let ts = state.team_sync.clone();
+        let env_clone = saved.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Ok((fb_cfg, _, tok, _, _)) = get_firebase_auth_tuple(&ts).await {
+                let _ = fb::push_environment(ts.http(), &fb_cfg.database_url, &tok, &remote_id, &env_clone).await;
+            }
+        });
+    } else {
+        spawn_best_effort_sync(app, &state, saved.workspace_id.clone());
+    }
     Ok(saved)
 }
 
@@ -198,24 +243,39 @@ pub fn delete_environment(
     workspace_id: String,
     environment_id: String,
 ) -> Result<(), String> {
-    {
+    let fb_remote = {
         let store = state.store.lock().map_err(|e| e.to_string())?;
         let sync_state: TeamSyncState = store.load_sync_state(&workspace_id).unwrap_or_default();
-        if !sync_state.server_url.trim().is_empty() {
-            let _ = queue_item_delete(
-                &store,
-                &workspace_id,
-                SyncItemType::Environment,
-                &environment_id,
-                None,
-                None,
-            );
-        }
+        let remote = if sync_state.provider.as_deref() == Some("firebase") {
+            sync_state.remote_workspace_id
+        } else {
+            if !sync_state.server_url.trim().is_empty() {
+                let _ = queue_item_delete(
+                    &store,
+                    &workspace_id,
+                    SyncItemType::Environment,
+                    &environment_id,
+                    None,
+                    None,
+                );
+            }
+            None
+        };
         store
             .delete_environment(&workspace_id, &environment_id)
             .map_err(|e| e.to_string())?;
+        remote
+    };
+    if let Some(remote_id) = fb_remote {
+        let ts = state.team_sync.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Ok((fb_cfg, _, tok, _, _)) = get_firebase_auth_tuple(&ts).await {
+                let _ = fb::delete_environment(ts.http(), &fb_cfg.database_url, &tok, &remote_id, &environment_id).await;
+            }
+        });
+    } else {
+        spawn_best_effort_sync(app, &state, workspace_id);
     }
-    spawn_best_effort_sync(app, &state, workspace_id);
     Ok(())
 }
 

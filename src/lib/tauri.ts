@@ -431,6 +431,20 @@ export async function teamGetStatus(workspaceId: string): Promise<TeamSyncStatus
   return invoke<TeamSyncStatus>("team_get_status", { workspaceId });
 }
 
+export async function firebaseCreateTeam(
+  workspaceId: string,
+  workspaceName: string,
+): Promise<TeamSyncStatus> {
+  return invoke<TeamSyncStatus>("firebase_create_team", { workspaceId, workspaceName });
+}
+
+export async function firebaseJoinTeam(
+  workspaceId: string,
+  inviteCode: string,
+): Promise<TeamSyncStatus> {
+  return invoke<TeamSyncStatus>("firebase_join_team", { workspaceId, inviteCode });
+}
+
 export async function teamSetupOwner(
   workspaceId: string,
   serverUrl: string,

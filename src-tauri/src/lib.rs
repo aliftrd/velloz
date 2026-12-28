@@ -59,7 +59,44 @@ pub fn run() {
                 for ws in workspaces {
                     let sync_state: TeamSyncState =
                         store.load_sync_state(&ws.id).unwrap_or_default();
-                    if !sync_state.server_url.trim().is_empty() {
+                    if sync_state.provider.as_deref() == Some("firebase") {
+                        let fb_cfg = integrations::embedded_firebase_config();
+                        if fb_cfg.is_configured() {
+                            if let (Some(remote_id), Some(uid)) =
+                                (sync_state.remote_workspace_id, sync_state.member_id)
+                            {
+                                let member_name = sync_state
+                                    .member_name
+                                    .unwrap_or_else(|| "Member".into());
+                                let ts_tok = team_sync.clone();
+                                let app_sync = app.handle().clone();
+                                let app_pres = app.handle().clone();
+                                team_sync.start_firebase(
+                                    store.clone(),
+                                    ws.id,
+                                    fb_cfg.database_url,
+                                    remote_id,
+                                    uid,
+                                    member_name,
+                                    move || {
+                                        let ts = ts_tok.clone();
+                                        Box::pin(async move {
+                                            let (_, _, tok, _, _) =
+                                                integrations::get_firebase_auth_tuple(&ts).await?;
+                                            Ok(tok)
+                                        })
+                                    },
+                                    move |ev| {
+                                        let _ = app_sync.emit(events::SYNC_EVENT, ev);
+                                    },
+                                    move |list| {
+                                        let _ = app_pres.emit(events::TEAM_PRESENCE, list);
+                                    },
+                                );
+                                break;
+                            }
+                        }
+                    } else if !sync_state.server_url.trim().is_empty() {
                         let acct = keychain_account(&ws.id, &sync_state.server_url);
                         if let Ok(Some(token)) = load_device_token(&acct) {
                             let app_sync = app.handle().clone();
@@ -168,6 +205,8 @@ pub fn run() {
             integrations::start_mcp_server,
             integrations::stop_mcp_server,
             integrations::team_get_status,
+            integrations::firebase_create_team,
+            integrations::firebase_join_team,
             integrations::team_setup_owner,
             integrations::team_join,
             integrations::team_disconnect,

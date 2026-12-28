@@ -94,6 +94,8 @@ jobs:
         env:
           VELLOZ_GOOGLE_CLIENT_ID: ${{ secrets.VELLOZ_GOOGLE_CLIENT_ID }}
           VELLOZ_GOOGLE_CLIENT_SECRET: ${{ secrets.VELLOZ_GOOGLE_CLIENT_SECRET }}
+          VELLOZ_FIREBASE_DATABASE_URL: ${{ secrets.VELLOZ_FIREBASE_DATABASE_URL }}
+          VELLOZ_FIREBASE_API_KEY: ${{ secrets.VELLOZ_FIREBASE_API_KEY }}
         run: npm run tauri build -- ${{ matrix.tauri_args }}
 
       - name: Upload build artifact

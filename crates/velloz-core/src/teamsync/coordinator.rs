@@ -110,6 +110,10 @@ pub enum ConflictChoice {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamSyncState {
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub invite_code: Option<String>,
     pub server_url: String,
     pub remote_workspace_id: Option<String>,
     pub remote_workspace_name: Option<String>,
@@ -943,6 +947,204 @@ impl TeamSyncRuntime {
 
     pub fn active_workspace_id(&self) -> Option<String> {
         self.active.lock().unwrap().as_ref().map(|h| h.workspace_id.clone())
+    }
+
+    pub fn start_firebase<T, F, P>(
+        &self,
+        store: LocalStore,
+        workspace_id: String,
+        database_url: String,
+        remote_workspace_id: String,
+        uid: String,
+        member_name: String,
+        get_token: T,
+        on_sync: F,
+        on_presence: P,
+    ) where
+        T: Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = std::result::Result<String, String>> + Send>>
+            + Send
+            + Sync
+            + 'static,
+        F: Fn(SyncClientEvent) + Send + Sync + 'static,
+        P: Fn(Vec<PresenceState>) + Send + Sync + 'static,
+    {
+        self.stop();
+        let (stop_tx, mut stop_rx) = watch::channel(false);
+        let (presence_tx, mut presence_rx) =
+            mpsc::unbounded_channel::<(Option<String>, Option<String>)>();
+        *self.active.lock().unwrap() = Some(ActiveSyncHandle {
+            workspace_id: workspace_id.clone(),
+            stop_tx,
+            presence_tx,
+        });
+        *self.status.lock().unwrap() = "connecting".to_string();
+
+        let http = self.http.clone();
+        let status_ref = self.status.clone();
+        let presence_ref = self.presence.clone();
+        let on_sync = Arc::new(on_sync);
+        let on_presence = Arc::new(on_presence);
+        let get_token = Arc::new(get_token);
+
+        let emit = {
+            let status_ref = status_ref.clone();
+            let store = store.clone();
+            let ws_id = workspace_id.clone();
+            let on_sync = on_sync.clone();
+            move |st: &str, pushed: usize, pulled: usize| {
+                *status_ref.lock().unwrap() = st.to_string();
+                let state: TeamSyncState = store.load_sync_state(&ws_id).unwrap_or_default();
+                on_sync(SyncClientEvent {
+                    workspace_id: ws_id.clone(),
+                    status: st.to_string(),
+                    pushed,
+                    pulled,
+                    outbox_count: state.outbox.len(),
+                    conflicts: state.conflicts,
+                });
+            }
+        };
+
+        tokio::spawn(async move {
+            let mut backoff_secs = 1u64;
+            loop {
+                if *stop_rx.borrow() {
+                    break;
+                }
+                emit(if backoff_secs == 1 { "connecting" } else { "reconnecting" }, 0, 0);
+                let token = match get_token().await {
+                    Ok(t) => t,
+                    Err(_) => {
+                        emit("unauthorized", 0, 0);
+                        tokio::select! {
+                            _ = tokio::time::sleep(Duration::from_secs(backoff_secs)) => {
+                                backoff_secs = (backoff_secs * 2).min(15);
+                                continue;
+                            }
+                            _ = stop_rx.changed() => break,
+                        }
+                    }
+                };
+
+                if let Ok((pulled, pres)) = crate::teamsync::firebase::pull_workspace(
+                    &http,
+                    &database_url,
+                    &token,
+                    &remote_workspace_id,
+                    &store,
+                    &workspace_id,
+                )
+                .await
+                {
+                    let mut map = presence_ref.lock().unwrap();
+                    map.clear();
+                    for p in &pres {
+                        map.insert(p.member_id.clone(), p.clone());
+                    }
+                    drop(map);
+                    on_presence(pres);
+                    emit("connected", 0, pulled);
+                    backoff_secs = 1;
+                }
+
+                let sse_url = format!(
+                    "{}/workspaces/{}.json?auth={}",
+                    database_url.trim_end_matches('/'),
+                    remote_workspace_id,
+                    token
+                );
+                let sse_resp = http
+                    .get(&sse_url)
+                    .header("Accept", "text/event-stream")
+                    .send()
+                    .await;
+
+                match sse_resp {
+                    Ok(resp) if resp.status().is_success() => {
+                        let mut stream = resp.bytes_stream();
+                        let mut buf = String::new();
+                        let mut saw_initial = false;
+                        loop {
+                            tokio::select! {
+                                _ = stop_rx.changed() => {
+                                    let _ = crate::teamsync::firebase::clear_presence(
+                                        &http, &database_url, &token, &remote_workspace_id, &uid
+                                    ).await;
+                                    presence_ref.lock().unwrap().clear();
+                                    on_presence(vec![]);
+                                    return;
+                                }
+                                Some((req_id, field)) = presence_rx.recv() => {
+                                    let _ = crate::teamsync::firebase::set_presence(
+                                        &http,
+                                        &database_url,
+                                        &token,
+                                        &remote_workspace_id,
+                                        &uid,
+                                        &member_name,
+                                        req_id,
+                                        field,
+                                    ).await;
+                                }
+                                chunk = stream.next() => {
+                                    match chunk {
+                                        Some(Ok(bytes)) => {
+                                            buf.push_str(&String::from_utf8_lossy(&bytes));
+                                            while let Some(pos) = buf.find("\n\n") {
+                                                let block = buf[..pos].to_string();
+                                                buf.drain(..pos + 2);
+                                                let mut ev_name = "";
+                                                for line in block.lines() {
+                                                    if let Some(rest) = line.strip_prefix("event:") {
+                                                        ev_name = rest.trim();
+                                                    }
+                                                }
+                                                if ev_name == "auth_revoked" || ev_name == "cancel" {
+                                                    break;
+                                                }
+                                                if ev_name == "put" || ev_name == "patch" {
+                                                    if !saw_initial {
+                                                        saw_initial = true;
+                                                        continue;
+                                                    }
+                                                    if let Ok((pulled, pres)) = crate::teamsync::firebase::pull_workspace(
+                                                        &http,
+                                                        &database_url,
+                                                        &token,
+                                                        &remote_workspace_id,
+                                                        &store,
+                                                        &workspace_id,
+                                                    ).await {
+                                                        let mut map = presence_ref.lock().unwrap();
+                                                        map.clear();
+                                                        for p in &pres {
+                                                            map.insert(p.member_id.clone(), p.clone());
+                                                        }
+                                                        drop(map);
+                                                        on_presence(pres);
+                                                        emit("connected", 0, pulled);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Some(Err(_)) | None => break,
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+
+                emit("reconnecting", 0, 0);
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(backoff_secs)) => {
+                        backoff_secs = (backoff_secs * 2).min(15);
+                    }
+                    _ = stop_rx.changed() => break,
+                }
+            }
+        });
     }
 }
 

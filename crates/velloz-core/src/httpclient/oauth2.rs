@@ -32,6 +32,8 @@ pub struct OAuth2TokenResponse {
     pub expires_in: Option<u64>,
     pub refresh_token: Option<String>,
     pub scope: Option<String>,
+    #[serde(default)]
+    pub id_token: Option<String>,
 }
 
 /// Fetches an OAuth 2.0 access token for client_credentials, password, or authorization_code grants.
@@ -91,6 +93,16 @@ pub struct GoogleAuthSession {
     pub access_token: String,
     pub refresh_token: Option<String>,
     pub expires_at: Option<i64>,
+    #[serde(default)]
+    pub id_token: Option<String>,
+    #[serde(default)]
+    pub firebase_uid: Option<String>,
+    #[serde(default)]
+    pub firebase_id_token: Option<String>,
+    #[serde(default)]
+    pub firebase_refresh_token: Option<String>,
+    #[serde(default)]
+    pub firebase_expires_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -170,6 +182,11 @@ pub async fn refresh_google_session_with_endpoint(
         access_token: tok.access_token,
         refresh_token: tok.refresh_token.or_else(|| session.refresh_token.clone()),
         expires_at,
+        id_token: tok.id_token.or_else(|| session.id_token.clone()),
+        firebase_uid: session.firebase_uid.clone(),
+        firebase_id_token: session.firebase_id_token.clone(),
+        firebase_refresh_token: session.firebase_refresh_token.clone(),
+        firebase_expires_at: session.firebase_expires_at,
     })
 }
 
@@ -334,6 +351,11 @@ where
         access_token: tok.access_token,
         refresh_token: tok.refresh_token,
         expires_at,
+        id_token: tok.id_token,
+        firebase_uid: None,
+        firebase_id_token: None,
+        firebase_refresh_token: None,
+        firebase_expires_at: None,
     })
 }
 

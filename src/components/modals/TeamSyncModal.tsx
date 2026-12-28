@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Copy, GitBranch, RefreshCw, Trash2, Users, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  Cloud,
+  Copy,
+  GitBranch,
+  RefreshCw,
+  Server,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
 import {
   exportWorkspaceGitFolder,
+  firebaseCreateTeam,
+  firebaseJoinTeam,
   importWorkspaceGitFolder,
   teamCreateInvite,
   teamDisconnect,
@@ -34,16 +48,23 @@ export function TeamSyncModal() {
     activeWorkspaceId,
     teamStatus,
     setTeamStatus,
+    authUser,
     hydrateFromBackend,
     addConsoleLog,
     showToast,
   } = useWorkbenchStore();
 
-  const [mode, setMode] = useState<"join" | "setup">("join");
+  const [fbMode, setFbMode] = useState<"join" | "create">("join");
+  const [fbInviteCode, setFbInviteCode] = useState("");
+  const [fbWorkspaceName, setFbWorkspaceName] = useState("Team Workspace");
+
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [serverMode, setServerMode] = useState<"join" | "setup">("join");
   const [serverUrl, setServerUrl] = useState("http://127.0.0.1:3746");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("Team Workspace");
+
   const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("editor");
   const [inviteDays, setInviteDays] = useState(7);
   const [lastCreatedCode, setLastCreatedCode] = useState<string | null>(null);
@@ -57,11 +78,11 @@ export function TeamSyncModal() {
     try {
       const st = await teamGetStatus(activeWorkspaceId);
       setTeamStatus(st);
-      if (st.serverUrl) setServerUrl(st.serverUrl);
-      if (st.serverUrl) {
+      if (st.serverUrl && st.provider !== "firebase") setServerUrl(st.serverUrl);
+      if (st.remoteWorkspaceId || st.serverUrl) {
         const mems = await teamListMembers(activeWorkspaceId).catch(() => []);
         setMembers(mems);
-        if (st.role === "owner") {
+        if (st.role === "owner" && st.provider !== "firebase") {
           const invs = await teamListInvites(activeWorkspaceId).catch(() => []);
           setInvites(invs);
         }
@@ -74,31 +95,54 @@ export function TeamSyncModal() {
   useEffect(() => {
     if (!teamModalOpen) return;
     setError(null);
+    if (!name && authUser?.name) setName(authUser.name);
     void refreshAll();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setTeamModalOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [teamModalOpen, setTeamModalOpen, refreshAll]);
+  }, [teamModalOpen, setTeamModalOpen, refreshAll, authUser?.name, name]);
 
   if (!teamModalOpen) return null;
 
-  const connected = Boolean(teamStatus?.serverUrl);
+  const connected = Boolean(teamStatus?.remoteWorkspaceId || teamStatus?.serverUrl);
   const isOwner = teamStatus?.role === "owner";
+  const isFirebase = teamStatus?.provider === "firebase";
 
-  const handleConnect = async () => {
+  const handleFirebaseSubmit = async () => {
     setError(null);
     setBusy(true);
     try {
       const st =
-        mode === "setup"
-          ? await teamSetupOwner(activeWorkspaceId, serverUrl, code, name, workspaceName)
-          : await teamJoin(activeWorkspaceId, serverUrl, code, name);
+        fbMode === "create"
+          ? await firebaseCreateTeam(activeWorkspaceId, fbWorkspaceName)
+          : await firebaseJoinTeam(activeWorkspaceId, fbInviteCode);
+      setTeamStatus(st);
+      setFbInviteCode("");
+      await hydrateFromBackend();
+      await refreshAll();
+      showToast(fbMode === "create" ? "Team workspace created" : "Joined team workspace", "success");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleServerConnect = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const displayName = name.trim() || authUser?.name || "Member";
+      const st =
+        serverMode === "setup"
+          ? await teamSetupOwner(activeWorkspaceId, serverUrl, code, displayName, workspaceName)
+          : await teamJoin(activeWorkspaceId, serverUrl, code, displayName);
       setTeamStatus(st);
       setCode("");
       await refreshAll();
-      showToast(mode === "setup" ? "Owner initialized" : "Joined team", "success");
+      showToast(serverMode === "setup" ? "Owner initialized" : "Joined team", "success");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -127,7 +171,7 @@ export function TeamSyncModal() {
     setInvites([]);
     setMembers([]);
     setLastCreatedCode(null);
-    showToast("Disconnected from team server", "info");
+    showToast("Disconnected from team sync", "info");
   };
 
   const handleCreateInvite = async () => {
@@ -188,10 +232,10 @@ export function TeamSyncModal() {
             </div>
             <div>
               <h2 className="text-[15px] font-bold text-[var(--vz-text-primary)]">
-                Team Sync &amp; Git Folder
+                Team Collaboration
               </h2>
               <p className="text-xs text-[var(--vz-text-muted)]">
-                Local-first collaboration via velloz-server or sanitized .velloz Git folder
+                Real-time Firebase RTDB sync (secrets stay local)
               </p>
             </div>
           </div>
@@ -281,64 +325,69 @@ export function TeamSyncModal() {
 
           {!connected ? (
             <section className="rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-[var(--vz-text-primary)]">
+                  <Cloud className="h-4 w-4 text-[var(--vz-primary)]" strokeWidth={1.75} />
+                  Firebase Realtime Sync
+                </h3>
+                <span className="text-[11px] text-[var(--vz-text-muted)]">
+                  Uses your signed-in Google account
+                </span>
+              </div>
               <div className="mb-3 flex gap-1 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-1">
-                {(["join", "setup"] as const).map((m) => (
+                {(["join", "create"] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
-                    onClick={() => setMode(m)}
+                    onClick={() => setFbMode(m)}
                     className={`h-8 flex-1 rounded-lg text-xs font-semibold ${
-                      mode === m
+                      fbMode === m
                         ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                         : "text-[var(--vz-text-secondary)]"
                     }`}
                   >
-                    {m === "join" ? "Join Team" : "First-Run Owner Setup"}
+                    {m === "join" ? "Join with Invite Code" : "Create Team Workspace"}
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <input
-                  value={serverUrl}
-                  onChange={(e) => setServerUrl(e.target.value)}
-                  placeholder="http://192.168.1.10:3746"
-                  aria-label="Team server URL"
-                  className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none sm:col-span-2"
-                />
-                <input
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder={mode === "setup" ? "Setup code (VZ-XXXX-XXXX)" : "Invite code (VZ-XXXX-XXXX)"}
-                  aria-label="Invite or setup code"
-                  className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 font-mono text-xs uppercase text-[var(--vz-text-primary)] outline-none"
-                />
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Your display name"
-                  aria-label="Your display name"
-                  className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none"
-                />
-                {mode === "setup" && (
+
+              {fbMode === "join" ? (
+                <div className="flex gap-2">
                   <input
-                    value={workspaceName}
-                    onChange={(e) => setWorkspaceName(e.target.value)}
-                    placeholder="Team Workspace name"
-                    aria-label="Team workspace name"
-                    className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none sm:col-span-2"
+                    value={fbInviteCode}
+                    onChange={(e) => setFbInviteCode(e.target.value)}
+                    placeholder="Invite code (VZ-XXXX-XXXX)"
+                    aria-label="Firebase invite code"
+                    className="h-9 flex-1 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 font-mono text-xs uppercase text-[var(--vz-text-primary)] outline-none"
                   />
-                )}
-              </div>
-              <div className="mt-3 flex justify-end">
-                <button
-                  type="button"
-                  disabled={busy || !serverUrl.trim() || !code.trim() || !name.trim()}
-                  onClick={() => void handleConnect()}
-                  className="vz-btn-primary h-9 rounded-full px-4 text-xs disabled:opacity-50"
-                >
-                  {mode === "setup" ? "Initialize Owner" : "Join Team"}
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    disabled={busy || !fbInviteCode.trim()}
+                    onClick={() => void handleFirebaseSubmit()}
+                    className="vz-btn-primary h-9 rounded-full px-4 text-xs disabled:opacity-50"
+                  >
+                    Join Team
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    value={fbWorkspaceName}
+                    onChange={(e) => setFbWorkspaceName(e.target.value)}
+                    placeholder="Team Workspace name"
+                    aria-label="Firebase workspace name"
+                    className="h-9 flex-1 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !fbWorkspaceName.trim()}
+                    onClick={() => void handleFirebaseSubmit()}
+                    className="vz-btn-primary h-9 rounded-full px-4 text-xs disabled:opacity-50"
+                  >
+                    Create Team
+                  </button>
+                </div>
+              )}
             </section>
           ) : (
             <>
@@ -349,7 +398,8 @@ export function TeamSyncModal() {
                       {teamStatus?.remoteWorkspaceName ?? "Team Workspace"}
                     </div>
                     <div className="font-mono text-[11px] text-[var(--vz-text-muted)]">
-                      {teamStatus?.serverUrl} · {teamStatus?.memberName} ({teamStatus?.role})
+                      {isFirebase ? "Firebase RTDB" : teamStatus?.serverUrl} ·{" "}
+                      {teamStatus?.memberName} ({teamStatus?.role})
                     </div>
                   </div>
                   <div className="flex gap-2">
@@ -372,6 +422,26 @@ export function TeamSyncModal() {
                     </button>
                   </div>
                 </div>
+                {teamStatus?.inviteCode && (
+                  <div className="mt-3 flex items-center justify-between rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-3 py-2 font-mono">
+                    <span className="text-[11px] text-[var(--vz-text-muted)]">
+                      Invite Code:{" "}
+                      <strong className="text-[var(--vz-text-primary)]">
+                        {teamStatus.inviteCode}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(teamStatus.inviteCode ?? "");
+                        showToast("Invite code copied", "info");
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--vz-primary)]"
+                    >
+                      <Copy className="h-3 w-3" strokeWidth={1.75} /> Copy
+                    </button>
+                  </div>
+                )}
               </section>
 
               {isOwner && (
@@ -389,16 +459,20 @@ export function TeamSyncModal() {
                       <option value="editor">Editor</option>
                       <option value="viewer">Viewer</option>
                     </select>
-                    <input
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={inviteDays}
-                      onChange={(e) => setInviteDays(Number(e.target.value) || 7)}
-                      aria-label="Invite expiration days"
-                      className="h-8 w-20 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3 font-mono text-xs"
-                    />
-                    <span className="text-[var(--vz-text-muted)]">days</span>
+                    {!isFirebase && (
+                      <>
+                        <input
+                          type="number"
+                          min={1}
+                          max={365}
+                          value={inviteDays}
+                          onChange={(e) => setInviteDays(Number(e.target.value) || 7)}
+                          aria-label="Invite expiration days"
+                          className="h-8 w-20 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3 font-mono text-xs"
+                        />
+                        <span className="text-[var(--vz-text-muted)]">days</span>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleCreateInvite()}
@@ -486,47 +560,133 @@ export function TeamSyncModal() {
             </>
           )}
 
-          <section className="rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
-            <h3 className="mb-2.5 flex items-center gap-1.5 text-[13px] font-bold text-[var(--vz-text-primary)]">
-              <GitBranch className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
-              Git Folder (.velloz) Bidirectional Sync
-            </h3>
-            <div className="flex gap-2">
-              <input
-                value={repoRoot}
-                onChange={(e) => setRepoRoot(e.target.value)}
-                placeholder="/path/to/git/repo"
-                className="h-9 flex-1 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
-              />
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!repoRoot.trim()) return;
-                  await exportWorkspaceGitFolder(activeWorkspaceId, repoRoot);
-                  addConsoleLog("info", `Exported sanitized .velloz folder to ${repoRoot}`);
-                }}
-                className="vz-btn-pill h-9 px-3.5 text-xs"
-              >
-                Export
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!repoRoot.trim()) return;
-                  try {
-                    const [c, e] = await importWorkspaceGitFolder(activeWorkspaceId, repoRoot);
-                    await hydrateFromBackend();
-                    addConsoleLog("info", `Imported ${c} collections and ${e} environments from .velloz`);
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : String(err));
-                  }
-                }}
-                className="vz-btn-primary h-9 rounded-full px-3.5 text-xs"
-              >
-                Import
-              </button>
-            </div>
-          </section>
+          <div className="border-t border-[var(--vz-border-card)] pt-3">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
+            >
+              {showAdvanced ? (
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+              )}
+              Self-Hosted Server &amp; Git Folder (.velloz)
+            </button>
+
+            {showAdvanced && (
+              <div className="mt-3 flex flex-col gap-3">
+                {!connected && (
+                  <section className="rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
+                    <h3 className="mb-2.5 flex items-center gap-1.5 text-[13px] font-bold text-[var(--vz-text-primary)]">
+                      <Server className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
+                      Self-Hosted velloz-server (LAN)
+                    </h3>
+                    <div className="mb-3 flex gap-1 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-1">
+                      {(["join", "setup"] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setServerMode(m)}
+                          className={`h-8 flex-1 rounded-lg text-xs font-semibold ${
+                            serverMode === m
+                              ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
+                              : "text-[var(--vz-text-secondary)]"
+                          }`}
+                        >
+                          {m === "join" ? "Join Server" : "First-Run Owner Setup"}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        value={serverUrl}
+                        onChange={(e) => setServerUrl(e.target.value)}
+                        placeholder="http://192.168.1.10:3746"
+                        aria-label="Team server URL"
+                        className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none sm:col-span-2"
+                      />
+                      <input
+                        value={code}
+                        onChange={(e) => setCode(e.target.value)}
+                        placeholder={serverMode === "setup" ? "Setup code (VZ-XXXX-XXXX)" : "Invite code (VZ-XXXX-XXXX)"}
+                        aria-label="Invite or setup code"
+                        className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 font-mono text-xs uppercase text-[var(--vz-text-primary)] outline-none"
+                      />
+                      <input
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Your display name"
+                        aria-label="Your display name"
+                        className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none"
+                      />
+                      {serverMode === "setup" && (
+                        <input
+                          value={workspaceName}
+                          onChange={(e) => setWorkspaceName(e.target.value)}
+                          placeholder="Team Workspace name"
+                          aria-label="Team workspace name"
+                          className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none sm:col-span-2"
+                        />
+                      )}
+                    </div>
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={busy || !serverUrl.trim() || !code.trim()}
+                        onClick={() => void handleServerConnect()}
+                        className="vz-btn-primary h-9 rounded-full px-4 text-xs disabled:opacity-50"
+                      >
+                        {serverMode === "setup" ? "Initialize Owner" : "Join Server"}
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                <section className="rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-4">
+                  <h3 className="mb-2.5 flex items-center gap-1.5 text-[13px] font-bold text-[var(--vz-text-primary)]">
+                    <GitBranch className="h-3.5 w-3.5 text-[var(--vz-primary)]" strokeWidth={1.75} />
+                    Git Folder (.velloz) Bidirectional Sync
+                  </h3>
+                  <div className="flex gap-2">
+                    <input
+                      value={repoRoot}
+                      onChange={(e) => setRepoRoot(e.target.value)}
+                      placeholder="/path/to/git/repo"
+                      className="h-9 flex-1 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!repoRoot.trim()) return;
+                        await exportWorkspaceGitFolder(activeWorkspaceId, repoRoot);
+                        addConsoleLog("info", `Exported sanitized .velloz folder to ${repoRoot}`);
+                      }}
+                      className="vz-btn-pill h-9 px-3.5 text-xs"
+                    >
+                      Export
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!repoRoot.trim()) return;
+                        try {
+                          const [c, e] = await importWorkspaceGitFolder(activeWorkspaceId, repoRoot);
+                          await hydrateFromBackend();
+                          addConsoleLog("info", `Imported ${c} collections and ${e} environments from .velloz`);
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : String(err));
+                        }
+                      }}
+                      className="vz-btn-primary h-9 rounded-full px-3.5 text-xs"
+                    >
+                      Import
+                    </button>
+                  </div>
+                </section>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex justify-end border-t border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-6 py-3.5">
