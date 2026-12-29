@@ -7,7 +7,6 @@ import type {
   Environment,
   FlowDocument,
   Folder,
-  GoogleAuthUser,
   HistoryEntry,
   HttpMethod,
   HttpResponse,
@@ -67,8 +66,6 @@ export interface WorkbenchState {
   selectedMockId: string;
   mockHits: MockHitEvent[];
   mockHitsPaused: boolean;
-  authChecked: boolean;
-  authUser: GoogleAuthUser | null;
 
   activeSidebarView: SidebarView;
   expandedCols: string[];
@@ -246,8 +243,6 @@ export interface WorkbenchState {
   setCookiesModalOpen: (open: boolean) => void;
   setImportModalOpen: (open: boolean) => void;
   setCodeGenModalOpen: (open: boolean) => void;
-  setAuthChecked: (checked: boolean) => void;
-  setAuthUser: (user: GoogleAuthUser | null) => void;
   setSettingsModalOpen: (open: boolean) => void;
   requestConfirm: (config: ConfirmDialogConfig) => void;
   closeConfirm: () => void;

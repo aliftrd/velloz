@@ -17,7 +17,6 @@ use velloz_core::storage::LocalStore;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let menu = menu::build_app_menu(app.handle())?;
@@ -131,13 +130,10 @@ pub fn run() {
             automation::start_mock_server,
             automation::stop_mock_server,
             automation::delete_mock_server,
-            // MCP, Google Auth, OTA & window commands
+            // MCP, OTA & window commands
             integrations::get_mcp_status,
             integrations::start_mcp_server,
             integrations::stop_mcp_server,
-            integrations::google_auth_get_state,
-            integrations::google_auth_login,
-            integrations::google_auth_logout,
             integrations::check_ota_update,
             integrations::install_ota_update,
             integrations::set_always_on_top,

@@ -15,9 +15,8 @@ Download the latest release for your platform from the [Releases](https://github
 
 ## Getting Started
 
-1. Launch **Velloz** and click **Continue with Google** to sign in with your Google account in your browser.
-2. Once signed in, Velloz stays signed in automatically on subsequent launches until you explicitly click **Sign Out** from your profile avatar in the bottom-left rail.
-3. Click **+ New** (or press `Cmd+N` / `Ctrl+N`) to open a request tab, enter a URL, and click **Send** (`Cmd+Enter` / `Ctrl+Enter`).
+1. Launch **Velloz** — all features work locally right away without an account or login.
+2. Click **+ New** (or press `Cmd+N` / `Ctrl+N`) to open a request tab, enter a URL, and click **Send** (`Cmd+Enter` / `Ctrl+Enter`).
 
 ## Features
 

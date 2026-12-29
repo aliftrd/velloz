@@ -6,8 +6,6 @@ import type {
   EnvVariable,
   Environment,
   FlowDocument,
-  GoogleAuthState,
-  GoogleAuthUser,
   GraphQLIntrospectionResult,
   HistoryEntry,
   HttpResponse,
@@ -406,25 +404,6 @@ export async function startMcpServer(settings: McpServerStatus["settings"]): Pro
 
 export async function stopMcpServer(): Promise<McpServerStatus> {
   return invoke<McpServerStatus>("stop_mcp_server");
-}
-
-export async function googleAuthGetState(): Promise<GoogleAuthState> {
-  if (!isTauriRuntime()) {
-    return { user: null, configured: false };
-  }
-  return invoke<GoogleAuthState>("google_auth_get_state");
-}
-
-export async function googleAuthLogin(): Promise<GoogleAuthUser> {
-  if (!isTauriRuntime()) {
-    throw new Error("Google OAuth desktop sign-in requires the Tauri desktop app.");
-  }
-  return invoke<GoogleAuthUser>("google_auth_login");
-}
-
-export async function googleAuthLogout(): Promise<void> {
-  if (!isTauriRuntime()) return;
-  await invoke("google_auth_logout");
 }
 
 export interface OtaUpdateInfo {

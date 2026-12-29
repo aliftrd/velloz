@@ -8,7 +8,6 @@ import {
   Cookie,
   FolderPlus,
   Layers,
-  LogOut,
   Pencil,
   Pin,
   Plus,
@@ -19,7 +18,6 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { googleAuthLogout } from "../../lib/tauri";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 
 export function TopBar() {
@@ -47,8 +45,6 @@ export function TopBar() {
     setCookiesModalOpen,
     setImportModalOpen,
     requestConfirm,
-    authUser,
-    setAuthUser,
   } = useWorkbenchStore();
 
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
@@ -630,30 +626,6 @@ export function TopBar() {
                     {alwaysOnTop ? "ON" : "OFF"}
                   </span>
                 </button>
-                {authUser && (
-                  <div className="mt-1 flex items-center justify-between gap-2 border-t border-[var(--vz-border-card)] pt-2">
-                    <div className="min-w-0">
-                      <div className="truncate text-[11px] font-semibold text-[var(--vz-text-primary)]">
-                        {authUser.name}
-                      </div>
-                      <div className="truncate text-[10px] text-[var(--vz-text-muted)]">
-                        {authUser.email}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label="Sign out"
-                      onClick={() => {
-                        setLayoutMenuOpen(false);
-                        void googleAuthLogout().finally(() => setAuthUser(null));
-                      }}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--vz-danger-fg)] hover:bg-[var(--vz-danger-bg)]"
-                    >
-                      <LogOut className="h-3 w-3" strokeWidth={1.75} />
-                      Sign Out
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
           )}

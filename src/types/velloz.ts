@@ -35,8 +35,6 @@ export interface Workspace {
   name: string;
   mode: WorkspaceMode;
   activeEnvironmentId?: string | null;
-  gitFolderPath?: string | null;
-  remoteWorkspaceId?: string | null;
   revision: number;
 }
 
@@ -437,15 +435,3 @@ export type FlowEdgeRunState =
   | "success"
   | "error"
   | "skipped";
-
-export interface GoogleAuthUser {
-  sub: string;
-  email: string;
-  name: string;
-  picture?: string | null;
-}
-
-export interface GoogleAuthState {
-  user: GoogleAuthUser | null;
-  configured: boolean;
-}
