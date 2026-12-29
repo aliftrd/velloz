@@ -5,7 +5,6 @@ use velloz_core::mockserver::MockServerManager;
 use velloz_core::realtime::RealtimeManager;
 use velloz_core::runner::CollectionRunner;
 use velloz_core::storage::LocalStore;
-use velloz_core::teamsync::coordinator::TeamSyncRuntime;
 
 /// Shared application state managed by Tauri and injected into IPC commands.
 pub struct AppState {
@@ -14,6 +13,5 @@ pub struct AppState {
     pub mocks: MockServerManager,
     pub realtime: RealtimeManager,
     pub mcp: McpServerManager,
-    pub team_sync: TeamSyncRuntime,
     pub _store_watcher: Option<Box<dyn Any + Send + Sync>>,
 }

@@ -308,6 +308,15 @@ pre,
   display: none;
 }
 
+.vz-no-spin::-webkit-inner-spin-button,
+.vz-no-spin::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.vz-no-spin {
+  -moz-appearance: textfield;
+}
+
 /* Flow Canvas dot-grid & animated SVG Bezier wires */
 .vz-flow-grid {
   background-color: var(--vz-canvas);

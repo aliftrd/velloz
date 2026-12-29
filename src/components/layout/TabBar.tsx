@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { methodBadgeStyle } from "../../lib/theme";
-import { useWorkbenchStore } from "../../store/useWorkbenchStore";
+import { isTabAlreadySaved, useWorkbenchStore } from "../../store/useWorkbenchStore";
 
 export function TabBar() {
   const {
     tabs,
     activeTabId,
+    collections,
     setActiveTab,
     openNewTab,
     requestCloseTab,
@@ -188,7 +189,7 @@ export function TabBar() {
                 e.stopPropagation();
                 requestCloseTab(tab.id);
               }}
-              className="relative ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--vz-text-muted)] transition-colors hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+              className="relative ml-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-xl text-[var(--vz-text-muted)] transition-colors hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
             >
               {tab.dirty ? (
                 <>
@@ -220,7 +221,12 @@ export function TabBar() {
         <span>New</span>
       </button>
 
-      {contextTabId && (
+      {contextTabId && (() => {
+        const contextTab = tabs.find((t) => t.id === contextTabId);
+        const canSaveContextTab = Boolean(
+          contextTab?.request && !isTabAlreadySaved(contextTab, collections),
+        );
+        return (
         <div
           className="vz-popover absolute left-4 top-11 z-40 flex w-44 flex-col gap-0.5 rounded-2xl p-1.5 text-xs font-semibold"
           onMouseLeave={() => setContextTabId(null)}
@@ -228,8 +234,7 @@ export function TabBar() {
           <button
             type="button"
             onClick={() => {
-              const target = tabs.find((t) => t.id === contextTabId);
-              if (target) startRename(target.id, target.title);
+              if (contextTab) startRename(contextTab.id, contextTab.title);
             }}
             className="rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
           >
@@ -237,11 +242,12 @@ export function TabBar() {
           </button>
           <button
             type="button"
+            disabled={!canSaveContextTab}
             onClick={() => {
               saveTabToCollection(contextTabId);
               setContextTabId(null);
             }}
-            className="rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
+            className="rounded-xl px-3 py-1.5 text-left text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-45"
           >
             Save to Collection
           </button>
@@ -288,7 +294,8 @@ export function TabBar() {
             Close All
           </button>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

@@ -57,11 +57,11 @@ export function HttpScriptsTab({
   return (
     <div className="flex h-full flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-0.5">
+        <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-0.5">
           <button
             type="button"
             onClick={() => setScriptPhase("pre")}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-[11px] font-semibold transition-colors ${
               scriptPhase === "pre"
                 ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
                 : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -75,7 +75,7 @@ export function HttpScriptsTab({
           <button
             type="button"
             onClick={() => setScriptPhase("post")}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-[11px] font-semibold transition-colors ${
               scriptPhase === "post"
                 ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
                 : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -105,7 +105,7 @@ export function HttpScriptsTab({
                   onChangePost(next);
                 }
               }}
-              className="rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--vz-text-secondary)] transition-colors hover:border-[var(--vz-primary-brand)] hover:text-[var(--vz-primary)]"
+              className="rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--vz-text-secondary)] transition-colors hover:border-[var(--vz-primary-brand)] hover:text-[var(--vz-primary)]"
             >
               + {s.label}
             </button>
@@ -120,7 +120,7 @@ export function HttpScriptsTab({
           onChange={onChangePre}
           language="javascript"
           placeholder={
-            "// Pre-request JavaScript using vz (or pm alias)\n// Example: vz.environment.set('nonce', String(Date.now()));"
+            "// Pre-request JavaScript using Velloz scripting API (vz)\n// Example: vz.environment.set('nonce', String(Date.now()));"
           }
           minHeight="128px"
         />

@@ -67,36 +67,36 @@ export function CookiesModal() {
             type="button"
             aria-label="Close cookie manager"
             onClick={() => setCookiesModalOpen(false)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
         <div className="flex flex-col gap-4 p-6">
-          <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
             <input
               value={domain}
               onChange={(e) => setDomain(e.target.value)}
               placeholder="Domain"
-              className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+              className="h-9 w-full min-w-0 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
             />
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Cookie name"
-              className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+              className="h-9 w-full min-w-0 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
             />
             <input
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder="Value"
-              className="h-9 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+              className="h-9 w-full min-w-0 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3.5 text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
             />
             <button
               type="button"
               onClick={handleAdd}
-              className="vz-btn-primary inline-flex h-9 items-center gap-1 rounded-full px-3.5 text-xs"
+              className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-3.5 text-xs"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
               Add
@@ -160,7 +160,7 @@ export function CookiesModal() {
                   },
                 })
               }
-              className="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors"
+              className="rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors"
               style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
             >
               Clear All Cookies
@@ -171,7 +171,7 @@ export function CookiesModal() {
           <button
             type="button"
             onClick={() => setCookiesModalOpen(false)}
-            className="vz-btn-pill h-9 px-4 text-xs"
+            className="vz-btn-pill h-9 rounded-xl px-4 text-xs font-semibold"
           >
             Done
           </button>

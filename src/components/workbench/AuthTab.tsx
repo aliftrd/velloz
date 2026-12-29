@@ -305,7 +305,7 @@ export function AuthTab({ auth, onChange, compact = false }: AuthTabProps) {
               <span className="text-[11px] font-semibold text-[var(--vz-text-secondary)]">
                 Add to
               </span>
-              <div className="inline-flex w-fit items-center gap-1 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-0.5">
+              <div className="inline-flex w-fit items-center gap-1 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-0.5">
                 {(
                   [
                     ["header", "Header"],
@@ -317,7 +317,7 @@ export function AuthTab({ auth, onChange, compact = false }: AuthTabProps) {
                     type="button"
                     aria-pressed={auth.in === val}
                     onClick={() => onChange({ ...auth, in: val })}
-                    className={`rounded-full px-3.5 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`rounded-xl px-3.5 py-1 text-[11px] font-semibold transition-colors ${
                       auth.in === val
                         ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                         : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"

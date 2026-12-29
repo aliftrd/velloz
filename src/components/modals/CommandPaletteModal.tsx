@@ -109,7 +109,7 @@ export function CommandPaletteModal() {
       {
         id: "act-import",
         category: "actions",
-        label: "Import cURL / Postman / OpenAPI",
+        label: "Import cURL / Velloz JSON / OpenAPI",
         subtitle: "Action",
         shortcut: "CMD + I",
         onSelect: () => setImportModalOpen(true),
@@ -224,7 +224,7 @@ export function CommandPaletteModal() {
               key={id}
               type="button"
               onClick={() => setCategory(id)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+              className={`rounded-xl px-3 py-1 text-xs font-semibold transition-colors ${
                 category === id
                   ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                   : "border border-[var(--vz-border-card)] bg-[var(--vz-surface)] text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"

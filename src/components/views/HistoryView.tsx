@@ -61,7 +61,7 @@ export function HistoryView() {
             )}
           </div>
 
-          <div className="flex h-9 items-center gap-2 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3">
+          <div className="flex h-9 items-center gap-2 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3">
             <Filter className="h-3.5 w-3.5 shrink-0 text-[var(--vz-text-muted)]" strokeWidth={1.75} />
             <input
               type="search"
@@ -200,7 +200,7 @@ export function HistoryView() {
                 onClick={() =>
                   openNewTab("http", selected.request.name || selected.url, selected.request)
                 }
-                className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-xs font-semibold"
+                className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-4 text-xs font-semibold"
               >
                 <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Open in Workbench Tab</span>
@@ -221,7 +221,7 @@ export function HistoryView() {
                     key={id}
                     type="button"
                     onClick={() => setSnapTab(id)}
-                    className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`shrink-0 rounded-xl px-3.5 py-1 text-xs font-semibold transition-colors ${
                       snapTab === id
                         ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                         : "text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface-subtle)]"

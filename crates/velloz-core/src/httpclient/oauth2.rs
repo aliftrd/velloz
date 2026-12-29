@@ -6,6 +6,8 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -32,8 +34,6 @@ pub struct OAuth2TokenResponse {
     pub expires_in: Option<u64>,
     pub refresh_token: Option<String>,
     pub scope: Option<String>,
-    #[serde(default)]
-    pub id_token: Option<String>,
 }
 
 /// Fetches an OAuth 2.0 access token for client_credentials, password, or authorization_code grants.
@@ -74,9 +74,6 @@ pub const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth"
 pub const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 pub const GOOGLE_USERINFO_URL: &str = "https://openidconnect.googleapis.com/v1/userinfo";
 
-const GOOGLE_KEYCHAIN_SERVICE: &str = "velloz-google-auth";
-const GOOGLE_SESSION_ACCOUNT: &str = "session";
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct GoogleAuthUser {
@@ -93,16 +90,6 @@ pub struct GoogleAuthSession {
     pub access_token: String,
     pub refresh_token: Option<String>,
     pub expires_at: Option<i64>,
-    #[serde(default)]
-    pub id_token: Option<String>,
-    #[serde(default)]
-    pub firebase_uid: Option<String>,
-    #[serde(default)]
-    pub firebase_id_token: Option<String>,
-    #[serde(default)]
-    pub firebase_refresh_token: Option<String>,
-    #[serde(default)]
-    pub firebase_expires_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -120,34 +107,36 @@ pub fn generate_pkce_pair() -> (String, String) {
     (verifier, challenge)
 }
 
-pub fn save_google_session(session: &GoogleAuthSession) -> Result<()> {
-    let entry = keyring::Entry::new(GOOGLE_KEYCHAIN_SERVICE, GOOGLE_SESSION_ACCOUNT)
-        .context("create keychain entry for Google session")?;
-    entry
-        .set_password(&serde_json::to_string(session)?)
-        .context("save Google session in OS keychain")?;
+pub fn save_google_session_file(path: &Path, session: &GoogleAuthSession) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).with_context(|| format!("create auth dir {:?}", parent))?;
+    }
+    let raw = serde_json::to_string_pretty(session)?;
+    fs::write(path, raw).with_context(|| format!("write Google session {:?}", path))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
     Ok(())
 }
 
-pub fn load_google_session() -> Result<Option<GoogleAuthSession>> {
-    let entry = keyring::Entry::new(GOOGLE_KEYCHAIN_SERVICE, GOOGLE_SESSION_ACCOUNT)
-        .context("create keychain entry for Google session")?;
-    match entry.get_password() {
-        Ok(raw) => Ok(Some(
-            serde_json::from_str(&raw).context("parse stored Google session")?,
-        )),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(e).context("read Google session from OS keychain"),
+pub fn load_google_session_file(path: &Path) -> Result<Option<GoogleAuthSession>> {
+    if !path.exists() {
+        return Ok(None);
     }
+    let raw =
+        fs::read_to_string(path).with_context(|| format!("read Google session {:?}", path))?;
+    let session =
+        serde_json::from_str(&raw).with_context(|| format!("parse Google session {:?}", path))?;
+    Ok(Some(session))
 }
 
-pub fn clear_google_session() -> Result<()> {
-    let entry = keyring::Entry::new(GOOGLE_KEYCHAIN_SERVICE, GOOGLE_SESSION_ACCOUNT)
-        .context("create keychain entry for Google session")?;
-    match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(e).context("delete Google session from OS keychain"),
+pub fn clear_google_session_file(path: &Path) -> Result<()> {
+    if path.exists() {
+        fs::remove_file(path).with_context(|| format!("remove Google session {:?}", path))?;
     }
+    Ok(())
 }
 
 pub async fn refresh_google_session_with_endpoint(
@@ -182,11 +171,6 @@ pub async fn refresh_google_session_with_endpoint(
         access_token: tok.access_token,
         refresh_token: tok.refresh_token.or_else(|| session.refresh_token.clone()),
         expires_at,
-        id_token: tok.id_token.or_else(|| session.id_token.clone()),
-        firebase_uid: session.firebase_uid.clone(),
-        firebase_id_token: session.firebase_id_token.clone(),
-        firebase_refresh_token: session.firebase_refresh_token.clone(),
-        firebase_expires_at: session.firebase_expires_at,
     })
 }
 
@@ -233,7 +217,7 @@ where
             ("code_challenge_method", "S256"),
             ("state", expected_state.as_str()),
             ("access_type", "offline"),
-            ("prompt", "select_account"),
+            ("prompt", "select_account consent"),
         ],
     )
     .context("build Google authorize URL")?
@@ -351,11 +335,6 @@ where
         access_token: tok.access_token,
         refresh_token: tok.refresh_token,
         expires_at,
-        id_token: tok.id_token,
-        firebase_uid: None,
-        firebase_id_token: None,
-        firebase_refresh_token: None,
-        firebase_expires_at: None,
     })
 }
 
@@ -453,5 +432,33 @@ mod tests {
         .unwrap();
         assert_eq!(refreshed.access_token, "refreshed-access-token");
         assert_eq!(refreshed.refresh_token.as_deref(), Some("initial-refresh-token"));
+    }
+
+    #[test]
+    fn google_session_file_persists_across_restarts_until_cleared() {
+        let dir = std::env::temp_dir().join(format!("velloz-auth-test-{}", Uuid::new_v4()));
+        let path = dir.join("google_auth_session.json");
+        assert!(load_google_session_file(&path).unwrap().is_none());
+
+        let session = GoogleAuthSession {
+            user: GoogleAuthUser {
+                sub: "google-42".into(),
+                email: "user@example.com".into(),
+                name: "Test User".into(),
+                picture: Some("https://example.com/u.png".into()),
+            },
+            access_token: "tok-1".into(),
+            refresh_token: Some("ref-1".into()),
+            expires_at: Some(1), // already expired — must still load cleanly
+        };
+        save_google_session_file(&path, &session).unwrap();
+
+        let loaded = load_google_session_file(&path).unwrap().unwrap();
+        assert_eq!(loaded.user, session.user);
+        assert_eq!(loaded.refresh_token.as_deref(), Some("ref-1"));
+
+        clear_google_session_file(&path).unwrap();
+        assert!(load_google_session_file(&path).unwrap().is_none());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

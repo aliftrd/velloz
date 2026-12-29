@@ -36,7 +36,7 @@ export function HttpDocsTab({ request, onChangeDescription }: HttpDocsTabProps) 
   return (
     <div className="flex h-full flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-0.5">
+        <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-0.5">
           {(
             [
               ["edit", "Edit"],
@@ -48,7 +48,7 @@ export function HttpDocsTab({ request, onChangeDescription }: HttpDocsTabProps) 
               key={m}
               type="button"
               onClick={() => setDocsMode(m)}
-              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+              className={`rounded-xl px-3 py-1 text-[11px] font-semibold transition-colors ${
                 docsMode === m
                   ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
                   : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -61,7 +61,7 @@ export function HttpDocsTab({ request, onChangeDescription }: HttpDocsTabProps) 
         <button
           type="button"
           onClick={insertTemplate}
-          className="vz-btn-pill inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold"
+          className="vz-btn-pill inline-flex h-7 items-center gap-1.5 rounded-xl px-3 text-[11px] font-semibold"
         >
           <FileText className="h-3 w-3" strokeWidth={1.75} />
           Insert MD Template
@@ -79,7 +79,7 @@ export function HttpDocsTab({ request, onChangeDescription }: HttpDocsTabProps) 
             value={request.description ?? ""}
             onChange={(e) => onChangeDescription(e.target.value)}
             placeholder={"# Endpoint Docs\n\nWrite **Markdown** documentation for this request..."}
-            className="h-full min-h-32 w-full resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-xs leading-relaxed text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
+            className="h-full min-h-32 w-full resize-none rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-xs leading-relaxed text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
           />
         )}
         {docsMode !== "edit" && (

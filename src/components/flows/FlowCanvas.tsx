@@ -527,7 +527,7 @@ export function FlowCanvas({
             <button
               type="button"
               onClick={onStopFlow}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--vz-danger-bg)] px-3.5 text-xs font-bold text-[var(--vz-danger-fg)] transition-opacity hover:opacity-90"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[var(--vz-danger-bg)] px-3.5 text-xs font-bold text-[var(--vz-danger-fg)] transition-opacity hover:opacity-90"
             >
               <Square className="h-3.5 w-3.5" strokeWidth={2} />
               Stop
@@ -536,7 +536,7 @@ export function FlowCanvas({
             <button
               type="button"
               onClick={onRunFlow}
-              className="vz-btn-primary inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+              className="vz-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
             >
               <Play className="h-3.5 w-3.5" strokeWidth={2} />
               Run Flow
@@ -548,7 +548,7 @@ export function FlowCanvas({
             title="Reset run states"
             aria-label="Reset run states"
             onClick={onResetStates}
-            className="vz-btn-pill inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold"
+            className="vz-btn-pill inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold"
           >
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
             Reset
@@ -559,7 +559,7 @@ export function FlowCanvas({
             title="Auto-layout nodes left-to-right"
             aria-label="Auto layout"
             onClick={onAutoLayout}
-            className="vz-btn-pill inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold"
+            className="vz-btn-pill inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold"
           >
             <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.75} />
             Layout
@@ -572,7 +572,7 @@ export function FlowCanvas({
             aria-pressed={slowMo}
             onClick={onToggleSlowMo}
             title="Toggle slow-motion wire pulse animation"
-            className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors ${
+            className={`inline-flex h-8 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors ${
               slowMo
                 ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                 : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -587,7 +587,7 @@ export function FlowCanvas({
             aria-pressed={Boolean(flow.syncExtractedToEnv)}
             onClick={onToggleSyncEnv}
             title="When enabled, extracted variables also persist to your active environment"
-            className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors ${
+            className={`inline-flex h-8 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold transition-colors ${
               flow.syncExtractedToEnv
                 ? "border-[var(--vz-success-fg)]/40 bg-[var(--vz-success-bg)] text-[var(--vz-success-fg)]"
                 : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -604,7 +604,7 @@ export function FlowCanvas({
             title="Undo (CMD + Z)"
             disabled={!canUndo}
             onClick={onUndo}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface-subtle)] disabled:opacity-35"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface-subtle)] disabled:opacity-35"
           >
             <Undo2 className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
@@ -614,19 +614,19 @@ export function FlowCanvas({
             title="Redo (CMD + Shift + Z)"
             disabled={!canRedo}
             onClick={onRedo}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface-subtle)] disabled:opacity-35"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface-subtle)] disabled:opacity-35"
           >
             <Redo2 className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
 
           <div className="h-4 w-px bg-[var(--vz-border-card)]" />
 
-          <div className="flex items-center gap-0.5 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] p-0.5">
+          <div className="flex items-center gap-0.5 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] p-0.5">
             <button
               type="button"
               aria-label="Zoom out"
               onClick={() => setZoom(flow.viewport.zoom - 0.15)}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface)]"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-xl text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface)]"
             >
               <Minus className="h-3 w-3" strokeWidth={2} />
             </button>
@@ -641,7 +641,7 @@ export function FlowCanvas({
               type="button"
               aria-label="Zoom in"
               onClick={() => setZoom(flow.viewport.zoom + 0.15)}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface)]"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-xl text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface)]"
             >
               <Plus className="h-3 w-3" strokeWidth={2} />
             </button>
@@ -650,7 +650,7 @@ export function FlowCanvas({
               aria-label="Fit to view"
               title="Fit flow to view"
               onClick={fitToView}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface)]"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-xl text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface)]"
             >
               <Maximize2 className="h-3 w-3" strokeWidth={1.75} />
             </button>
@@ -745,7 +745,7 @@ export function FlowCanvas({
             <button
               type="button"
               onClick={onAddQuickRequest}
-              className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+              className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={2} />
               Add Request Node

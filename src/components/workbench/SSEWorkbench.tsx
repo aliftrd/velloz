@@ -44,9 +44,9 @@ export function SSEWorkbench({ tab }: SSEWorkbenchProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden text-xs">
-      <div className="vz-card flex items-center gap-2 rounded-full p-1.5">
+      <div className="vz-card flex items-center gap-2 rounded-xl p-1.5">
         <span
-          className="inline-flex h-9 shrink-0 items-center rounded-full px-4 font-mono text-xs font-semibold"
+          className="inline-flex h-9 shrink-0 items-center rounded-xl px-4 font-mono text-xs font-semibold"
           style={{ backgroundColor: "var(--vz-sse-bg)", color: "var(--vz-sse-text)" }}
         >
           SSE
@@ -75,7 +75,7 @@ export function SSEWorkbench({ tab }: SSEWorkbenchProps) {
           <button
             type="button"
             onClick={() => void disconnectSse(connId)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
             style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
           >
             <Square className="h-3.5 w-3.5" strokeWidth={1.75} /> Stop
@@ -88,7 +88,7 @@ export function SSEWorkbench({ tab }: SSEWorkbenchProps) {
                 addConsoleLog("error", e instanceof Error ? e.message : String(e)),
               )
             }
-            className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-5 text-xs font-semibold"
+            className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-5 text-xs font-semibold"
           >
             <Radio className="h-3.5 w-3.5" strokeWidth={1.75} /> Connect
           </button>
@@ -103,7 +103,7 @@ export function SSEWorkbench({ tab }: SSEWorkbenchProps) {
           <button
             type="button"
             onClick={() => setEvents([])}
-            className="vz-btn-pill h-8 rounded-full px-3 text-xs font-semibold"
+            className="vz-btn-pill h-8 rounded-xl px-3 text-xs font-semibold"
           >
             Clear Events
           </button>

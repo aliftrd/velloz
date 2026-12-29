@@ -103,6 +103,16 @@ function pruneWorkbenchTabs(
   return { tabs: nextTabs, activeTabId: nextActiveTabId, responsesByTab: nextResponses };
 }
 
+export function isTabAlreadySaved(tab: WorkbenchTab, collections: Collection[]): boolean {
+  if (tab.dirty || !tab.request || !tab.collectionId) return false;
+  const col = collections.find((c) => c.id === tab.collectionId);
+  if (!col) return false;
+  return (
+    col.requests.some((r) => r.id === tab.request!.id) ||
+    findRequestParentFolderId(col.folders, tab.request.id) !== null
+  );
+}
+
 export type { ConfirmDialogConfig, ToastItem, WorkbenchState, WorkspaceDefaults } from "./types";
 
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
@@ -134,8 +144,6 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   selectedMockId: "",
   mockHits: [],
   mockHitsPaused: false,
-  teamStatus: null,
-  teamPresence: [],
   authChecked: false,
   authUser: null,
   activeSidebarView: "collections",
@@ -153,7 +161,6 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   cookiesModalOpen: false,
   importModalOpen: false,
   codeGenModalOpen: false,
-  teamModalOpen: false,
   settingsModalOpen: false,
   confirmDialog: null,
   toasts: [],
@@ -1423,6 +1430,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     const s = get();
     const tab = s.tabs.find((t) => t.id === tabId);
     if (!tab || !tab.request) return false;
+    if (isTabAlreadySaved(tab, s.collections)) return false;
     let targetColId =
       tab.collectionId ?? s.collections.find((c) => !isStandaloneCollection(c))?.id;
     if (!targetColId) {
@@ -1945,6 +1953,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     set((s) => ({
       tabs: s.tabs.map((t) => {
         if (t.id !== tabId) return t;
+        if (t.url === url && (!t.request || t.request.url === url)) return t;
         const nextReq = t.request
           ? {
               ...t.request,
@@ -1963,16 +1972,16 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   updateTabMethod: (tabId, method) =>
     set((s) => ({
-      tabs: s.tabs.map((t) =>
-        t.id === tabId
-          ? {
-              ...t,
-              method,
-              dirty: true,
-              request: t.request ? { ...t.request, method } : t.request,
-            }
-          : t,
-      ),
+      tabs: s.tabs.map((t) => {
+        if (t.id !== tabId) return t;
+        if (t.method === method && (!t.request || t.request.method === method)) return t;
+        return {
+          ...t,
+          method,
+          dirty: true,
+          request: t.request ? { ...t.request, method } : t.request,
+        };
+      }),
     })),
 
   updateTabRequest: (tabId, patch) =>
@@ -2149,9 +2158,6 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   setCookiesModalOpen: (open) => set({ cookiesModalOpen: open }),
   setImportModalOpen: (open) => set({ importModalOpen: open }),
   setCodeGenModalOpen: (open) => set({ codeGenModalOpen: open }),
-  setTeamModalOpen: (open) => set({ teamModalOpen: open }),
-  setTeamStatus: (teamStatus) => set({ teamStatus }),
-  setTeamPresence: (teamPresence) => set({ teamPresence }),
   setAuthChecked: (authChecked) => set({ authChecked }),
   setAuthUser: (authUser) => set({ authUser }),
   setSettingsModalOpen: (open) => set({ settingsModalOpen: open }),

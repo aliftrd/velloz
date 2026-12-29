@@ -96,7 +96,7 @@ export function RequestSettingsTab({
             aria-label="HTTP version"
             value={httpVersion}
             onChange={(e) => patch({ httpVersion: e.target.value as HttpVersionSetting })}
-            className="h-8 w-full rounded-lg border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-2.5 text-xs font-medium text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+            className="h-8 w-full rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-2.5 text-xs font-medium text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
           >
             <option value="auto">Auto</option>
             <option value="http1">HTTP/1.x</option>
@@ -275,7 +275,7 @@ export function RequestSettingsTab({
             onChange={(e) =>
               patch({ timeoutMs: Math.max(500, Number(e.target.value) || 30_000) })
             }
-            className="h-8 w-28 rounded-lg border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+            className="h-8 w-28 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
           />
           <span className="font-mono text-[11px] text-[var(--vz-text-muted)]">ms</span>
         </div>

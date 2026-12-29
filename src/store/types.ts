@@ -18,8 +18,6 @@ import type {
   ResponseLayout,
   SidebarView,
   TabKind,
-  TeamPresenceEntry,
-  TeamSyncStatus,
   VarSuggestion,
   WorkbenchTab,
   Workspace,
@@ -69,8 +67,6 @@ export interface WorkbenchState {
   selectedMockId: string;
   mockHits: MockHitEvent[];
   mockHitsPaused: boolean;
-  teamStatus: TeamSyncStatus | null;
-  teamPresence: TeamPresenceEntry[];
   authChecked: boolean;
   authUser: GoogleAuthUser | null;
 
@@ -89,7 +85,6 @@ export interface WorkbenchState {
   cookiesModalOpen: boolean;
   importModalOpen: boolean;
   codeGenModalOpen: boolean;
-  teamModalOpen: boolean;
   settingsModalOpen: boolean;
   confirmDialog: ConfirmDialogConfig | null;
   toasts: ToastItem[];
@@ -251,9 +246,6 @@ export interface WorkbenchState {
   setCookiesModalOpen: (open: boolean) => void;
   setImportModalOpen: (open: boolean) => void;
   setCodeGenModalOpen: (open: boolean) => void;
-  setTeamModalOpen: (open: boolean) => void;
-  setTeamStatus: (status: TeamSyncStatus | null) => void;
-  setTeamPresence: (presence: TeamPresenceEntry[]) => void;
   setAuthChecked: (checked: boolean) => void;
   setAuthUser: (user: GoogleAuthUser | null) => void;
   setSettingsModalOpen: (open: boolean) => void;

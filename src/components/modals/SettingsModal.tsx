@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Download,
   Globe,
   HardDrive,
   Keyboard,
@@ -9,8 +10,15 @@ import {
   Sliders,
   X,
 } from "lucide-react";
-import { checkOtaUpdate, type OtaUpdateInfo } from "../../lib/tauri";
+import {
+  checkOtaUpdate,
+  installOtaUpdate,
+  listenEvent,
+  type OtaProgressEvent,
+  type OtaUpdateInfo,
+} from "../../lib/tauri";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
+import { TAURI_EVENTS } from "../../types/velloz";
 
 type SettingsSection = "general" | "network" | "certificates" | "shortcuts" | "storage" | "updates";
 
@@ -29,30 +37,74 @@ export function SettingsModal() {
   } = useWorkbenchStore();
 
   const [section, setSection] = useState<SettingsSection>("general");
-  const [githubRepo, setGithubRepo] = useState("aliftrd/velloz");
-  const [manifestUrl, setManifestUrl] = useState("");
   const [otaInfo, setOtaInfo] = useState<OtaUpdateInfo | null>(null);
+  const [otaProgress, setOtaProgress] = useState<OtaProgressEvent | null>(null);
+  const [otaError, setOtaError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     if (!settingsModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSettingsModalOpen(false);
+      if (e.key === "Escape" && !installing) setSettingsModalOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [settingsModalOpen, setSettingsModalOpen]);
+  }, [settingsModalOpen, installing, setSettingsModalOpen]);
+
+  useEffect(() => {
+    if (!settingsModalOpen) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void listenEvent<OtaProgressEvent>(TAURI_EVENTS.OTA_PROGRESS, (ev) => {
+      if (active) setOtaProgress(ev);
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [settingsModalOpen]);
 
   if (!settingsModalOpen) return null;
 
   const handleCheckUpdate = async () => {
     setChecking(true);
+    setOtaError(null);
+    setOtaProgress(null);
     try {
-      setOtaInfo(await checkOtaUpdate(githubRepo, manifestUrl));
+      setOtaInfo(await checkOtaUpdate());
+    } catch (err) {
+      setOtaError(err instanceof Error ? err.message : String(err));
     } finally {
       setChecking(false);
     }
   };
+
+  const handleInstallUpdate = async () => {
+    setInstalling(true);
+    setOtaError(null);
+    setOtaProgress({
+      stage: "checking",
+      downloadedBytes: 0,
+      totalBytes: null,
+      message: "Preparing in-app update...",
+    });
+    try {
+      await installOtaUpdate();
+    } catch (err) {
+      setOtaError(err instanceof Error ? err.message : String(err));
+      setOtaProgress(null);
+      setInstalling(false);
+    }
+  };
+
+  const downloadPercent =
+    otaProgress?.totalBytes && otaProgress.totalBytes > 0
+      ? Math.min(100, Math.round((otaProgress.downloadedBytes / otaProgress.totalBytes) * 100))
+      : null;
 
   const navItems: { id: SettingsSection; label: string; icon: typeof Sliders }[] = [
     { id: "general", label: "General", icon: Sliders },
@@ -87,7 +139,7 @@ export function SettingsModal() {
             type="button"
             aria-label="Close settings"
             onClick={() => setSettingsModalOpen(false)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -187,7 +239,7 @@ export function SettingsModal() {
                     <button
                       type="button"
                       onClick={toggleTheme}
-                      className="vz-btn-pill h-8 rounded-full px-3 text-xs font-semibold"
+                      className="vz-btn-pill h-8 rounded-xl px-3 text-xs font-semibold"
                     >
                       Switch to {theme === "light" ? "Dark" : "Light"}
                     </button>
@@ -238,6 +290,7 @@ export function SettingsModal() {
                   {[
                     ["Send Active Request", "CMD + Enter / Ctrl+Enter"],
                     ["Save Request or Environment", "CMD + S / Ctrl+S"],
+                    ["Toggle Sidebar", "CMD + B / Ctrl+B"],
                     ["Open Command Palette", "CMD + K / Ctrl+K"],
                     ["Switch / Quick-Edit Environment", "CMD + E / Ctrl+E"],
                     ["New HTTP Tab", "CMD + T / CMD + N"],
@@ -266,33 +319,78 @@ export function SettingsModal() {
 
               {section === "updates" && (
                 <div className="flex flex-col gap-3">
-                  <input
-                    value={githubRepo}
-                    onChange={(e) => setGithubRepo(e.target.value)}
-                    placeholder="GitHub owner/repo"
-                    className="h-9 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none"
-                  />
-                  <input
-                    value={manifestUrl}
-                    onChange={(e) => setManifestUrl(e.target.value)}
-                    placeholder="Optional custom JSON manifest URL"
-                    className="h-9 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={checking}
-                    onClick={() => void handleCheckUpdate()}
-                    className="vz-btn-primary inline-flex h-9 w-fit items-center gap-2 rounded-full px-4 text-xs font-semibold"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    {checking ? "Checking..." : "Check for Updates"}
-                  </button>
+                  <p className="text-[var(--vz-text-secondary)]">
+                    Check, download, verify, and install signed Velloz updates directly inside the
+                    app without opening your browser.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={checking || installing}
+                      onClick={() => void handleCheckUpdate()}
+                      className="vz-btn-primary inline-flex h-9 w-fit items-center gap-2 rounded-xl px-4 text-xs font-semibold disabled:opacity-60"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${checking ? "animate-spin" : ""}`}
+                        strokeWidth={1.75}
+                      />
+                      {checking ? "Checking..." : "Check for Updates"}
+                    </button>
+                    {otaInfo?.available && (
+                      <button
+                        type="button"
+                        disabled={installing || checking}
+                        onClick={() => void handleInstallUpdate()}
+                        className="vz-btn-primary inline-flex h-9 w-fit items-center gap-2 rounded-xl px-4 text-xs font-semibold disabled:opacity-60"
+                      >
+                        <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        {installing
+                          ? "Updating..."
+                          : `Update & Restart (v${otaInfo.latestVersion})`}
+                      </button>
+                    )}
+                  </div>
                   {otaInfo && (
-                    <div className="rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3">
+                    <div className="space-y-1.5 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3">
                       <div className="font-semibold text-[var(--vz-text-primary)]">
                         Current: v{otaInfo.currentVersion} · Latest: v{otaInfo.latestVersion}
                       </div>
                       <div className="text-[var(--vz-text-muted)]">{otaInfo.message}</div>
+                      {otaInfo.releaseNotes && (
+                        <pre className="mt-1 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[var(--vz-border-card)] bg-[var(--vz-surface)] p-2 font-sans text-[11px] text-[var(--vz-text-secondary)]">
+                          {otaInfo.releaseNotes}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+                  {otaProgress && (
+                    <div className="space-y-1.5 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--vz-text-primary)]">
+                        <span>{otaProgress.message}</span>
+                        {downloadPercent !== null && <span>{downloadPercent}%</span>}
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--vz-border-subtle)]">
+                        <div
+                          className={`h-full rounded-full bg-[var(--vz-primary)] transition-all duration-150 ${
+                            downloadPercent === null ? "w-2/3 animate-pulse" : ""
+                          }`}
+                          style={
+                            downloadPercent !== null ? { width: `${downloadPercent}%` } : undefined
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {otaError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl px-3 py-2 text-xs font-medium"
+                      style={{
+                        backgroundColor: "var(--vz-danger-bg)",
+                        color: "var(--vz-danger-fg)",
+                      }}
+                    >
+                      {otaError}
                     </div>
                   )}
                 </div>
@@ -306,7 +404,7 @@ export function SettingsModal() {
                   resetDefaults();
                   addConsoleLog("info", "Reset workspace settings to defaults.");
                 }}
-                className="vz-btn-pill h-9 rounded-full px-4 text-xs font-semibold"
+                className="vz-btn-pill h-9 rounded-xl px-4 text-xs font-semibold"
               >
                 Reset Defaults
               </button>
@@ -316,7 +414,7 @@ export function SettingsModal() {
                   addConsoleLog("info", "Saved workspace settings.");
                   setSettingsModalOpen(false);
                 }}
-                className="vz-btn-primary h-9 rounded-full px-5 text-xs font-semibold"
+                className="vz-btn-primary h-9 rounded-xl px-5 text-xs font-semibold"
               >
                 Save Settings
               </button>

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Check,
   Copy,
   Eye,
   EyeOff,
@@ -10,12 +9,10 @@ import {
   Layers,
   Pencil,
   Plus,
-  Share,
   Trash2,
   Upload,
 } from "lucide-react";
 import { reorderArray, usePointerReorder } from "../../hooks/usePointerReorder";
-import { exportEnvironmentPostman } from "../../lib/tauri";
 import { useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type { EnvVariable, Environment } from "../../types/velloz";
 import { PingoMascot } from "../shared/PingoMascot";
@@ -36,7 +33,6 @@ export function EnvironmentsView() {
     deleteEnvironment,
     updateGlobals,
     setImportModalOpen,
-    addConsoleLog,
     requestConfirm,
     showToast,
     saveEnvTriggerCount,
@@ -52,7 +48,6 @@ export function EnvironmentsView() {
   const [showCreate, setShowCreate] = useState(false);
   const [renamingEnvId, setRenamingEnvId] = useState<string | null>(null);
   const [renameEnvDraft, setRenameEnvDraft] = useState("");
-  const [exported, setExported] = useState(false);
   const lastSaveTriggerRef = useRef(saveEnvTriggerCount);
 
   const isGlobals = selectedId === "globals";
@@ -193,19 +188,6 @@ export function EnvironmentsView() {
     }
   };
 
-  const handleExport = async () => {
-    if (!selectedEnv) return;
-    const json = await exportEnvironmentPostman(selectedEnv);
-    try {
-      await navigator.clipboard.writeText(json);
-      setExported(true);
-      addConsoleLog("info", `Copied Postman Environment JSON for "${selectedEnv.name}" to clipboard.`);
-      setTimeout(() => setExported(false), 1500);
-    } catch {
-      addConsoleLog("info", `Exported JSON for "${selectedEnv.name}".`);
-    }
-  };
-
   const handleCreateEnv = () => {
     const name = creatingName.trim();
     if (!name) return;
@@ -283,9 +265,9 @@ export function EnvironmentsView() {
                 value={creatingName}
                 onChange={(e) => setCreatingName(e.target.value)}
                 placeholder="Environment name..."
-                className="h-8 min-w-0 flex-1 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3 text-xs outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+                className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3 text-xs outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
               />
-              <button type="submit" className="vz-btn-primary h-8 rounded-full px-3 text-xs font-semibold">
+              <button type="submit" className="vz-btn-primary h-8 rounded-xl px-3 text-xs font-semibold">
                 Add
               </button>
             </form>
@@ -461,7 +443,7 @@ export function EnvironmentsView() {
                 <button
                   type="button"
                   onClick={() => setActiveEnvironment(selectedEnv.id)}
-                  className="vz-btn-pill h-7 rounded-full px-3 text-xs font-semibold"
+                  className="vz-btn-pill h-7 rounded-xl px-3 text-xs font-semibold"
                 >
                   Set Active
                 </button>
@@ -473,52 +455,38 @@ export function EnvironmentsView() {
             <button
               type="button"
               onClick={addVariableRow}
-              className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+              className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} /> Add Variable
             </button>
             <button
               type="button"
               onClick={handleToggleBulk}
-              className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+              className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
             >
               <FileCode className="h-3.5 w-3.5" strokeWidth={1.75} />
               {bulkMode ? "Table View" : "Bulk Edit"}
             </button>
             {!isGlobals && selectedEnv && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void handleExport()}
-                  className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
-                >
-                  {exported ? (
-                    <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  ) : (
-                    <Share className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  )}
-                  {exported ? "Copied JSON" : "Export JSON"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    requestConfirm({
-                      title: `Delete environment "${selectedEnv.name}"?`,
-                      message: "All variables inside this environment will be permanently deleted.",
-                      confirmLabel: "Delete",
-                      onConfirm: () => {
-                        deleteEnvironment(selectedEnv.id);
-                        setSelectedId("globals");
-                      },
-                    })
-                  }
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors"
-                  style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  Delete
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() =>
+                  requestConfirm({
+                    title: `Delete environment "${selectedEnv.name}"?`,
+                    message: "All variables inside this environment will be permanently deleted.",
+                    confirmLabel: "Delete",
+                    onConfirm: () => {
+                      deleteEnvironment(selectedEnv.id);
+                      setSelectedId("globals");
+                    },
+                  })
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors"
+                style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Delete
+              </button>
             )}
           </div>
         </header>
@@ -535,7 +503,7 @@ export function EnvironmentsView() {
               <textarea
                 value={bulkText}
                 onChange={(e) => setBulkText(e.target.value)}
-                className="min-h-0 flex-1 resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2.5 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
+                className="min-h-0 flex-1 resize-none rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-2.5 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
               />
             </div>
           ) : (
@@ -563,7 +531,7 @@ export function EnvironmentsView() {
                     <button
                       type="button"
                       onClick={addVariableRow}
-                      className="vz-btn-pill mt-1 inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold"
+                      className="vz-btn-pill mt-1 inline-flex h-8 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
                     >
                       <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                       Add Variable
@@ -622,7 +590,7 @@ export function EnvironmentsView() {
                           value={v.key}
                           onChange={(e) => patchVar(v.id, { key: e.target.value })}
                           placeholder="KEY"
-                          className="h-8 w-full min-w-0 rounded-lg border border-transparent px-2.5 font-mono text-xs font-semibold outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
+                          className="h-8 w-full min-w-0 rounded-xl border border-transparent px-2.5 font-mono text-xs font-semibold outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
                           style={
                             isSecret
                               ? {
@@ -641,7 +609,7 @@ export function EnvironmentsView() {
                           value={v.initialValue}
                           onChange={(e) => patchVar(v.id, { initialValue: e.target.value })}
                           placeholder="Shared value"
-                          className="h-8 w-full min-w-0 rounded-lg border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] placeholder:text-[var(--vz-text-muted)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
+                          className="h-8 w-full min-w-0 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] placeholder:text-[var(--vz-text-muted)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
                         />
 
                         <input
@@ -649,7 +617,7 @@ export function EnvironmentsView() {
                           value={v.currentValue}
                           onChange={(e) => patchVar(v.id, { currentValue: e.target.value })}
                           placeholder="Local override"
-                          className="h-8 w-full min-w-0 rounded-lg border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] placeholder:text-[var(--vz-text-muted)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
+                          className="h-8 w-full min-w-0 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] placeholder:text-[var(--vz-text-muted)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
                         />
 
                         <div className="flex items-center justify-end gap-1">

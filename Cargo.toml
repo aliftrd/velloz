@@ -3,7 +3,6 @@ resolver = "3"
 members = [
     "crates/velloz-core",
     "crates/velloz-mcp",
-    "crates/velloz-server",
     "src-tauri",
 ]
 
@@ -23,7 +22,6 @@ chrono = { version = "0.4", features = ["serde"] }
 thiserror = "2"
 anyhow = "1"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "cookies", "stream", "rustls-tls", "http2"] }
 axum = { version = "0.8", features = ["ws", "json"] }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
@@ -40,8 +38,6 @@ rand = "0.9"
 regex = "1"
 url = "2"
 boa_engine = "0.20"
-rusqlite = { version = "0.39", features = ["bundled"] }
-keyring = { version = "3.6", features = ["apple-native", "windows-native", "async-secret-service", "crypto-rust", "tokio"] }
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
 tauri-plugin-dialog = "2"

@@ -401,7 +401,7 @@ export function FlowsView() {
             <button
               type="button"
               onClick={() => createFlow("My First Flow")}
-              className="vz-btn-primary inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold"
+              className="vz-btn-primary inline-flex h-10 items-center gap-2 rounded-xl px-5 text-xs font-semibold"
             >
               <Plus className="h-4 w-4" strokeWidth={2} />
               Create Flow

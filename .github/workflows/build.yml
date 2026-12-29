@@ -29,29 +29,43 @@ jobs:
           - label: macOS (Apple Silicon)
             os: macos-latest
             rust_target: aarch64-apple-darwin
-            tauri_args: --target aarch64-apple-darwin --bundles dmg
+            arch_tag: aarch64
+            tauri_args: --target aarch64-apple-darwin --bundles app,dmg
             artifact_name: velloz-macos-arm64
-            artifact_path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            artifact_path: |
+              target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+              target/aarch64-apple-darwin/release/bundle/macos/Velloz_aarch64.app.tar.gz
+              target/aarch64-apple-darwin/release/bundle/macos/Velloz_aarch64.app.tar.gz.sig
           - label: macOS (Intel)
             os: macos-latest
             rust_target: x86_64-apple-darwin
-            tauri_args: --target x86_64-apple-darwin --bundles dmg
+            arch_tag: x64
+            tauri_args: --target x86_64-apple-darwin --bundles app,dmg
             artifact_name: velloz-macos-x64
-            artifact_path: target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+            artifact_path: |
+              target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+              target/x86_64-apple-darwin/release/bundle/macos/Velloz_x64.app.tar.gz
+              target/x86_64-apple-darwin/release/bundle/macos/Velloz_x64.app.tar.gz.sig
           - label: Windows (x64)
             os: windows-latest
             rust_target: ""
+            arch_tag: ""
             tauri_args: --bundles nsis,msi
             artifact_name: velloz-windows-x64
             artifact_path: |
               target/release/bundle/nsis/*.exe
+              target/release/bundle/nsis/*.exe.sig
               target/release/bundle/msi/*.msi
+              target/release/bundle/msi/*.msi.sig
           - label: Linux (Debian .deb x64)
             os: ubuntu-22.04
             rust_target: ""
+            arch_tag: ""
             tauri_args: --bundles deb
             artifact_name: velloz-linux-deb-x64
-            artifact_path: target/release/bundle/deb/*.deb
+            artifact_path: |
+              target/release/bundle/deb/*.deb
+              target/release/bundle/deb/*.deb.sig
 
     steps:
       - name: Checkout repository
@@ -91,12 +105,20 @@ jobs:
         run: npm ci
 
       - name: Build Tauri application
+        shell: bash
         env:
           VELLOZ_GOOGLE_CLIENT_ID: ${{ secrets.VELLOZ_GOOGLE_CLIENT_ID }}
           VELLOZ_GOOGLE_CLIENT_SECRET: ${{ secrets.VELLOZ_GOOGLE_CLIENT_SECRET }}
-          VELLOZ_FIREBASE_DATABASE_URL: ${{ secrets.VELLOZ_FIREBASE_DATABASE_URL }}
-          VELLOZ_FIREBASE_API_KEY: ${{ secrets.VELLOZ_FIREBASE_API_KEY }}
-        run: npm run tauri build -- ${{ matrix.tauri_args }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: npm run tauri build -- ${{ matrix.tauri_args }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      - name: Tag macOS updater archive with architecture
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          DIR="target/${{ matrix.rust_target }}/release/bundle/macos"
+          mv "${DIR}/Velloz.app.tar.gz" "${DIR}/Velloz_${{ matrix.arch_tag }}.app.tar.gz"
+          mv "${DIR}/Velloz.app.tar.gz.sig" "${DIR}/Velloz_${{ matrix.arch_tag }}.app.tar.gz.sig"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -149,12 +171,57 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Flatten release assets
+      - name: Flatten release assets and generate latest.json
         if: steps.meta.outputs.should_release == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
           mkdir -p flat-assets
           find release-assets -type f -exec cp {} flat-assets/ \;
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const dir = "flat-assets";
+            const tag = process.env.RELEASE_TAG;
+            const repo = process.env.REPO;
+            const files = fs.readdirSync(dir);
+            const base = `https://github.com/${repo}/releases/download/${tag}`;
+            const pick = (re) => {
+              const file = files.find((f) => re.test(f) && files.includes(`${f}.sig`));
+              if (!file) return null;
+              return {
+                signature: fs.readFileSync(path.join(dir, `${file}.sig`), "utf8").trim(),
+                url: `${base}/${encodeURIComponent(file)}`,
+              };
+            };
+            const platforms = {};
+            const arm = pick(/^Velloz_aarch64\.app\.tar\.gz$/);
+            const x64 = pick(/^Velloz_x64\.app\.tar\.gz$/);
+            const nsis = pick(/\.exe$/);
+            const msi = pick(/\.msi$/);
+            const deb = pick(/\.deb$/);
+            if (arm) platforms["darwin-aarch64"] = arm;
+            if (x64) platforms["darwin-x86_64"] = x64;
+            if (nsis) {
+              platforms["windows-x86_64"] = nsis;
+              platforms["windows-x86_64-nsis"] = nsis;
+            }
+            if (msi) platforms["windows-x86_64-msi"] = msi;
+            if (deb) {
+              platforms["linux-x86_64"] = deb;
+              platforms["linux-x86_64-deb"] = deb;
+            }
+            const manifest = {
+              version: tag.replace(/^v/, ""),
+              notes: `Velloz ${tag}`,
+              pub_date: new Date().toISOString(),
+              platforms,
+            };
+            fs.writeFileSync(path.join(dir, "latest.json"), JSON.stringify(manifest, null, 2));
+          '
           ls -lh flat-assets
+          cat flat-assets/latest.json
 
       - name: Create release tag and upload assets
         if: steps.meta.outputs.should_release == 'true'

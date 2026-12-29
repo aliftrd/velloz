@@ -175,7 +175,7 @@ export function McpView() {
                 {status?.running ? "Online" : "Idle"}
               </span>
             </div>
-            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--vz-text-secondary)]">
+            <div className="inline-flex w-fit items-center gap-2 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--vz-text-secondary)]">
               <span
                 className="h-2 w-2 rounded-full"
                 style={{
@@ -191,7 +191,7 @@ export function McpView() {
           <button
             type="button"
             onClick={() => void copyConfig()}
-            className="vz-btn-pill inline-flex h-9 w-full items-center justify-center gap-2 rounded-full px-3 text-xs font-semibold"
+            className="vz-btn-pill inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold"
           >
             {copiedConfig ? (
               <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -262,7 +262,7 @@ export function McpView() {
             <button
               type="button"
               onClick={() => void handleToggleServer()}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold ${
                 status?.running ? "" : "vz-btn-primary"
               }`}
               style={
@@ -289,13 +289,13 @@ export function McpView() {
                 <span className="text-xs font-semibold text-[var(--vz-text-secondary)]">
                   Transport
                 </span>
-                <div className="inline-flex w-fit items-center gap-1 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-1">
+                <div className="inline-flex w-fit items-center gap-1 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-1">
                   {(["HTTP", "SSE", "Stdio"] as const).map((mode) => (
                     <button
                       key={mode}
                       type="button"
                       onClick={() => setTransport(mode)}
-                      className={`rounded-full px-4 py-1 text-xs font-semibold transition-colors ${
+                      className={`rounded-xl px-4 py-1 text-xs font-semibold transition-colors ${
                         transport === mode
                           ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                           : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -469,7 +469,7 @@ export function McpView() {
           <button
             type="button"
             onClick={() => void copyConfig()}
-            className="vz-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-full text-xs font-semibold"
+            className="vz-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl text-xs font-semibold"
           >
             {copiedConfig ? (
               <Check className="h-4 w-4" strokeWidth={1.75} />

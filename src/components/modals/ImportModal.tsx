@@ -46,7 +46,7 @@ export function ImportModal() {
 
   const importPayload = async (content: string) => {
     const trimmed = content.trim();
-    if (!trimmed) throw new Error("Provide a cURL command, Postman JSON, or OpenAPI 3.x spec.");
+    if (!trimmed) throw new Error("Provide a cURL command, Velloz Collection JSON, or OpenAPI 3.x spec.");
 
     const isCurl = trimmed.toLowerCase().startsWith("curl");
     const isJson = trimmed.startsWith("{");
@@ -86,7 +86,7 @@ export function ImportModal() {
           return;
         }
       }
-      throw new Error("Full Postman v2.1 & OpenAPI YAML importer runs via the Tauri desktop backend.");
+      throw new Error("Full Velloz Collection JSON & OpenAPI YAML importer runs via the Tauri desktop backend.");
     }
 
     if (isCurl) {
@@ -166,7 +166,7 @@ export function ImportModal() {
                 Import into Workspace
               </h2>
               <p className="text-xs text-[var(--vz-text-secondary)]">
-                Postman v2.1, OpenAPI 3.x, Insomnia, or cURL
+                Velloz Collection JSON, OpenAPI 3.x, or cURL
               </p>
             </div>
           </div>
@@ -174,14 +174,14 @@ export function ImportModal() {
             type="button"
             aria-label="Close import dialog"
             onClick={() => setImportModalOpen(false)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Mode Tabs */}
-        <div className="inline-flex w-fit items-center gap-1 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-1">
+        <div className="inline-flex w-fit items-center gap-1 rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-1">
           {(
             [
               ["file", "Upload File"],
@@ -193,7 +193,7 @@ export function ImportModal() {
               key={id}
               type="button"
               onClick={() => setMode(id)}
-              className={`rounded-full px-4 py-1 text-xs font-semibold transition-colors ${
+              className={`rounded-xl px-4 py-1 text-xs font-semibold transition-colors ${
                 mode === id
                   ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                   : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -234,7 +234,7 @@ export function ImportModal() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="vz-btn-pill inline-flex h-9 items-center gap-2 rounded-full bg-[var(--vz-surface)] px-4 text-xs font-semibold"
+              className="vz-btn-pill inline-flex h-9 items-center gap-2 rounded-xl bg-[var(--vz-surface)] px-4 text-xs font-semibold"
             >
               <FolderOpen className="h-4 w-4" strokeWidth={1.75} /> Browse Files
             </button>
@@ -247,7 +247,7 @@ export function ImportModal() {
               htmlFor="curl-input"
               className="text-xs font-semibold text-[var(--vz-text-secondary)]"
             >
-              Paste cURL command, Postman JSON, or OpenAPI YAML/JSON
+              Paste cURL command, Velloz Collection JSON, or OpenAPI YAML/JSON
             </label>
             <textarea
               id="curl-input"
@@ -255,7 +255,7 @@ export function ImportModal() {
               value={raw}
               onChange={(e) => setRaw(e.target.value)}
               placeholder="curl -X GET https://api.velloz.com/v1/users -H 'Authorization: Bearer ...'"
-              className="w-full rounded-2xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+              className="w-full rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
             />
           </div>
         )}
@@ -274,7 +274,7 @@ export function ImportModal() {
               value={specUrl}
               onChange={(e) => setSpecUrl(e.target.value)}
               placeholder="https://api.velloz.com/openapi.json"
-              className="h-10 w-full rounded-2xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
+              className="h-10 w-full rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:ring-2 focus:ring-[var(--vz-primary-brand)]"
             />
           </div>
         )}
@@ -300,7 +300,7 @@ export function ImportModal() {
             <button
               type="button"
               onClick={() => setImportModalOpen(false)}
-              className="vz-btn-pill h-9 rounded-full px-4 text-xs font-semibold"
+              className="vz-btn-pill h-9 rounded-xl px-4 text-xs font-semibold"
             >
               Cancel
             </button>
@@ -308,7 +308,7 @@ export function ImportModal() {
               type="button"
               disabled={importing}
               onClick={() => void handleImport()}
-              className="vz-btn-primary inline-flex h-9 items-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-60"
+              className="vz-btn-primary inline-flex h-9 items-center gap-2 rounded-xl px-5 text-xs font-semibold disabled:opacity-60"
             >
               <Download className="h-4 w-4" strokeWidth={1.75} />
               <span>{importing ? "Importing..." : "Import Now"}</span>

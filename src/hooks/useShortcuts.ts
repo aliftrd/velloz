@@ -8,6 +8,7 @@ export interface ShortcutHandlers {
   onImport?: () => void;
   onCommandPalette?: () => void;
   onSwitchEnv?: () => void;
+  onToggleSidebar?: () => void;
 }
 
 export function useShortcuts(handlers: ShortcutHandlers): void {
@@ -19,25 +20,28 @@ export function useShortcuts(handlers: ShortcutHandlers): void {
       const key = e.key.toLowerCase();
       if (e.key === "Enter" && handlers.onSend) {
         e.preventDefault();
-        handlers.onSend();
+        if (!e.repeat) handlers.onSend();
       } else if (key === "s" && handlers.onSave) {
         e.preventDefault();
-        handlers.onSave();
+        if (!e.repeat) handlers.onSave();
+      } else if (key === "b" && !e.shiftKey && !e.altKey && handlers.onToggleSidebar) {
+        e.preventDefault();
+        if (!e.repeat) handlers.onToggleSidebar();
       } else if (key === "w" && handlers.onCloseTab) {
         e.preventDefault();
-        handlers.onCloseTab();
+        if (!e.repeat) handlers.onCloseTab();
       } else if (key === "k" && handlers.onCommandPalette) {
         e.preventDefault();
-        handlers.onCommandPalette();
+        if (!e.repeat) handlers.onCommandPalette();
       } else if (key === "e" && handlers.onSwitchEnv) {
         e.preventDefault();
-        handlers.onSwitchEnv();
+        if (!e.repeat) handlers.onSwitchEnv();
       } else if ((key === "t" || key === "n") && handlers.onNewTab) {
         e.preventDefault();
-        handlers.onNewTab();
+        if (!e.repeat) handlers.onNewTab();
       } else if (key === "i" && handlers.onImport) {
         e.preventDefault();
-        handlers.onImport();
+        if (!e.repeat) handlers.onImport();
       }
     };
 

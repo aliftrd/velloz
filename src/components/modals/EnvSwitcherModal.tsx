@@ -50,6 +50,26 @@ export function EnvSwitcherModal() {
 
   const activeEnv = environments.find((e) => e.id === activeEnvironmentId) ?? null;
 
+  const isDirty = (() => {
+    if (!activeEnv) return false;
+    if ((draftName.trim() || activeEnv.name) !== activeEnv.name) return true;
+    const cleaned = draftVars.filter(
+      (v) => v.key.trim() !== "" || v.initialValue !== "" || v.currentValue !== "",
+    );
+    if (cleaned.length !== activeEnv.variables.length) return true;
+    return cleaned.some((v, i) => {
+      const orig = activeEnv.variables[i];
+      return (
+        v.id !== orig.id ||
+        v.key !== orig.key ||
+        v.initialValue !== orig.initialValue ||
+        v.currentValue !== orig.currentValue ||
+        v.enabled !== orig.enabled ||
+        Boolean(v.secret) !== Boolean(orig.secret)
+      );
+    });
+  })();
+
   useEffect(() => {
     if (!envModalOpen) return;
     if (activeEnv) {
@@ -85,7 +105,7 @@ export function EnvSwitcherModal() {
     }
     if (saveEnvTriggerCount !== lastSaveTriggerRef.current) {
       lastSaveTriggerRef.current = saveEnvTriggerCount;
-      if (!activeEnv) return;
+      if (!activeEnv || !isDirty) return;
       const cleaned = draftVars.filter(
         (v) => v.key.trim() !== "" || v.initialValue !== "" || v.currentValue !== "",
       );
@@ -104,6 +124,7 @@ export function EnvSwitcherModal() {
     saveEnvTriggerCount,
     envModalOpen,
     activeEnv,
+    isDirty,
     draftName,
     draftVars,
     updateEnvironment,
@@ -191,7 +212,7 @@ export function EnvSwitcherModal() {
   };
 
   const handleSaveActive = () => {
-    if (!activeEnv) return;
+    if (!activeEnv || !isDirty) return;
     const cleaned = draftVars.filter(
       (v) => v.key.trim() !== "" || v.initialValue !== "" || v.currentValue !== "",
     );
@@ -239,7 +260,7 @@ export function EnvSwitcherModal() {
             type="button"
             aria-label="Close environment dialog"
             onClick={() => setEnvModalOpen(false)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -286,7 +307,7 @@ export function EnvSwitcherModal() {
                 <button
                   type="submit"
                   aria-label="Create environment"
-                  className="vz-btn-primary h-8 shrink-0 rounded-full px-3 text-xs font-semibold"
+                  className="vz-btn-primary h-8 shrink-0 rounded-xl px-3 text-xs font-semibold"
                 >
                   Add
                 </button>
@@ -425,7 +446,7 @@ export function EnvSwitcherModal() {
                   <button
                     type="button"
                     onClick={addVarRow}
-                    className="vz-btn-pill inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3.5 font-semibold"
+                    className="vz-btn-pill inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-3.5 font-semibold"
                   >
                     <Plus className="h-3.5 w-3.5" strokeWidth={1.75} /> Add Var
                   </button>
@@ -559,7 +580,7 @@ export function EnvSwitcherModal() {
             <button
               type="button"
               onClick={() => confirmDeleteEnv(activeEnv)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors"
               style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
             >
               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -574,15 +595,16 @@ export function EnvSwitcherModal() {
             <button
               type="button"
               onClick={() => setEnvModalOpen(false)}
-              className="vz-btn-pill h-9 rounded-full px-4 font-semibold"
+              className="vz-btn-pill h-9 rounded-xl px-4 font-semibold"
             >
               Close
             </button>
             {activeEnv && (
               <button
                 type="button"
+                disabled={!isDirty}
                 onClick={handleSaveActive}
-                className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-5 font-semibold"
+                className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-5 font-semibold disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {savedNotice ? "Saved!" : "Save Environment"}

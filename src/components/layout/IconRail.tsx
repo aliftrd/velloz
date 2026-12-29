@@ -110,7 +110,7 @@ export function IconRail() {
                   aria-current={active ? "page" : undefined}
                   title={label}
                   onClick={() => setActiveSidebarView(id)}
-                  className={`flex h-10 w-10 items-center justify-center rounded-2xl transition-colors duration-150 ${
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors duration-150 ${
                     active
                       ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                       : "text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
@@ -137,9 +137,9 @@ export function IconRail() {
             <button
               type="button"
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              title={sidebarCollapsed ? "Expand Sidebar (CMD + B)" : "Collapse Sidebar (CMD + B)"}
               onClick={toggleSidebarCollapsed}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-2xl text-[var(--vz-text-secondary)] transition-colors duration-150 hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--vz-text-secondary)] transition-colors duration-150 hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="h-5 w-5" strokeWidth={1.75} />
@@ -151,7 +151,7 @@ export function IconRail() {
               role="tooltip"
               className="vz-popover pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-xl px-2.5 py-1 text-xs font-semibold text-[var(--vz-text-primary)] opacity-0 transition-opacity duration-150 group-hover:opacity-100"
             >
-              {sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              {sidebarCollapsed ? "Expand Sidebar (CMD + B)" : "Collapse Sidebar (CMD + B)"}
             </span>
           </div>
         )}
@@ -162,7 +162,7 @@ export function IconRail() {
             aria-label="Toggle color theme"
             title={theme === "light" ? "Switch to Dark Mode" : "Switch to Light Mode"}
             onClick={toggleTheme}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-2xl text-[var(--vz-text-secondary)] transition-colors duration-150 hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--vz-text-secondary)] transition-colors duration-150 hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             {theme === "light" ? (
               <Sun className="h-5 w-5" strokeWidth={1.75} />
@@ -184,7 +184,7 @@ export function IconRail() {
             aria-label="Workspace settings"
             title="Workspace Settings"
             onClick={() => setSettingsModalOpen(true)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-2xl text-[var(--vz-text-secondary)] transition-colors duration-150 hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[var(--vz-text-secondary)] transition-colors duration-150 hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             <Settings className="h-5 w-5" strokeWidth={1.75} />
           </button>

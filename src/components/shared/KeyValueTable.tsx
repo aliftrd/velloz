@@ -120,14 +120,14 @@ export function KeyValueTable({
         <button
           type="button"
           onClick={addRow}
-          className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+          className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={1.75} /> Add Row
         </button>
         <button
           type="button"
           onClick={toggleBulk}
-          className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+          className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
         >
           <FileCode className="h-3.5 w-3.5" strokeWidth={1.75} />
           {bulkMode ? "Table View" : "Bulk Edit"}
@@ -198,7 +198,7 @@ export function KeyValueTable({
                       onBlur={() => setTimeout(() => setFocusedRowId(null), 120)}
                       onChange={(e) => updateRow(row.id, { key: e.target.value })}
                       placeholder={keyPlaceholder}
-                      className="h-8 w-full rounded-lg border border-transparent bg-[var(--vz-surface)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:border-[var(--vz-primary-brand)]"
+                      className="h-8 w-full rounded-xl border border-transparent bg-[var(--vz-surface)] px-2.5 font-mono text-xs text-[var(--vz-text-primary)] outline-none focus:border-[var(--vz-primary-brand)]"
                     />
                     {headerMatches.length > 0 && (
                       <div

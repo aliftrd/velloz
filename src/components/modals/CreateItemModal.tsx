@@ -158,7 +158,7 @@ export function CreateItemModal({
             type="button"
             aria-label="Close create dialog"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -185,7 +185,7 @@ export function CreateItemModal({
                 aria-selected={kind === id}
                 disabled={disabled}
                 onClick={() => setKind(id)}
-                className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                   kind === id
                     ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
                     : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -325,13 +325,13 @@ export function CreateItemModal({
           <button
             type="button"
             onClick={onClose}
-            className="vz-btn-pill h-9 rounded-full px-4 text-xs font-semibold"
+            className="vz-btn-pill h-9 rounded-xl px-4 text-xs font-semibold"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-5 text-xs font-semibold"
+            className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-5 text-xs font-semibold"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />
             {kind === "collection"

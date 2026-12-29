@@ -89,7 +89,7 @@ export function CodeGenModal() {
             type="button"
             aria-label="Close code generator"
             onClick={() => setCodeGenModalOpen(false)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -102,7 +102,7 @@ export function CodeGenModal() {
                 key={t.id}
                 type="button"
                 onClick={() => setTarget(t.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                   target === t.id
                     ? "bg-[var(--vz-primary)] text-[var(--vz-on-primary)]"
                     : "border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -136,7 +136,7 @@ export function CodeGenModal() {
               type="button"
               disabled={!req || !snippet}
               onClick={copyCode}
-              className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs disabled:opacity-50"
+              className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs disabled:opacity-50"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5" strokeWidth={2} />

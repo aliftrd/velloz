@@ -87,13 +87,13 @@ export function VariablesInspectorModal() {
             type="button"
             aria-label="Close variables inspector"
             onClick={() => setVarsInspectorOpen(false)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="flex h-9 items-center gap-2 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3">
+        <div className="flex h-9 items-center gap-2 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3">
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--vz-text-muted)]" strokeWidth={1.75} />
           <input
             type="search"
@@ -176,7 +176,7 @@ export function VariablesInspectorModal() {
               setVarsInspectorOpen(false);
               setEnvModalOpen(true);
             }}
-            className="vz-btn-pill inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold"
+            className="vz-btn-pill inline-flex h-8 items-center gap-1 rounded-xl px-3 text-xs font-semibold"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} /> Quick Edit Env
           </button>

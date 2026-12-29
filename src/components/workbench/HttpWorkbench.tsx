@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AlignLeft, ChevronDown, Code2, Save, Send } from "lucide-react";
 import { beautifyJson, minifyJson } from "../../lib/jsonFormat";
-import { isTauriRuntime, sendHttpRequest, teamSendPresence } from "../../lib/tauri";
+import { isTauriRuntime, sendHttpRequest } from "../../lib/tauri";
 import { methodBadgeStyle } from "../../lib/theme";
-import { useWorkbenchStore } from "../../store/useWorkbenchStore";
+import { isTabAlreadySaved, useWorkbenchStore } from "../../store/useWorkbenchStore";
 import type {
   AuthConfig,
   BodyConfig,
@@ -47,6 +47,7 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
   const {
     activeWorkspaceId,
     activeTabId,
+    collections,
     responseLayout,
     defaults,
     responsesByTab,
@@ -63,8 +64,6 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
     setCookiesModalOpen,
     setSettingsModalOpen,
     addConsoleLog,
-    teamPresence,
-    teamStatus,
   } = useWorkbenchStore();
 
   const [section, setSection] = useState<RequestSection>("body");
@@ -73,6 +72,7 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
   const topPaneRef = useRef<HTMLElement>(null);
   const lastSendTriggerRef = useRef(sendTriggerCount);
   const [sending, setSending] = useState(false);
+  const canSave = !isTabAlreadySaved(tab, collections);
 
   const req: RequestItem = tab.request ?? {
     id: tab.id,
@@ -287,28 +287,19 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
     }
   });
 
-  useEffect(() => {
-    void teamSendPresence(activeWorkspaceId, req.id, section);
-  }, [activeWorkspaceId, req.id, section]);
-
-  const activeTeammates = teamPresence.filter(
-    (p) => p.requestId === req.id && p.memberId !== teamStatus?.memberId,
-  );
-  const urlFocusedBy = activeTeammates.find((p) => p.field === "url");
-
   const isRight = responseLayout === "right";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
       {/* URL Bar Card */}
-      <div className="vz-card flex items-center gap-2 rounded-full p-1.5">
+      <div className="vz-card flex items-center gap-2 rounded-xl p-1.5">
         <div className="relative shrink-0">
           <select
             aria-label="HTTP method"
             value={req.method}
             onChange={(e) => updateTabMethod(tab.id, e.target.value as HttpMethod)}
             style={methodBadgeStyle(req.method)}
-            className="h-9 cursor-pointer appearance-none rounded-full border-0 pl-4 pr-8 font-mono text-xs font-semibold outline-none transition-opacity hover:opacity-90"
+            className="h-9 cursor-pointer appearance-none rounded-xl border-0 pl-4 pr-8 font-mono text-xs font-semibold outline-none transition-opacity hover:opacity-90"
           >
             {METHODS.map((m) => (
               <option key={m} value={m}>
@@ -324,13 +315,7 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
           />
         </div>
 
-        <div
-          className={`flex min-w-0 flex-1 items-center rounded-full px-1 ${
-            urlFocusedBy ? "ring-2 ring-amber-400" : ""
-          }`}
-          title={urlFocusedBy ? `${urlFocusedBy.name} is editing URL` : undefined}
-          onFocusCapture={() => void teamSendPresence(activeWorkspaceId, req.id, "url")}
-        >
+        <div className="flex min-w-0 flex-1 items-center px-1">
           <VarInput
             ariaLabel="Request URL"
             value={req.url}
@@ -341,10 +326,11 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
 
         <button
           type="button"
-          title="Save Request (CMD + S)"
+          title={canSave ? "Save Request (CMD + S)" : "All changes saved"}
           aria-label="Save request"
+          disabled={!canSave}
           onClick={() => saveTabToCollection(tab.id)}
-          className="vz-btn-pill inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+          className="vz-btn-pill inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl disabled:cursor-not-allowed disabled:opacity-45"
         >
           <Save className="h-4 w-4" strokeWidth={1.75} />
         </button>
@@ -354,7 +340,7 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
           title="Code Snippet Generator"
           aria-label="Generate code snippet"
           onClick={() => setCodeGenModalOpen(true)}
-          className="vz-btn-pill inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+          className="vz-btn-pill inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
         >
           <Code2 className="h-4 w-4" strokeWidth={1.75} />
         </button>
@@ -364,7 +350,7 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
           title="Send Request (CMD + Enter)"
           disabled={sending}
           onClick={() => void handleSend()}
-          className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold disabled:opacity-60"
+          className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-5 text-sm font-semibold disabled:opacity-60"
         >
           <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
           <span>{sending ? "Sending..." : "Send"}</span>
@@ -412,20 +398,18 @@ export function HttpWorkbench({ tab }: HttpWorkbenchProps) {
                 ] as { id: RequestSection; label: string; count?: number; dot?: boolean }[]
               ).map((item) => {
                 const active = section === item.id;
-                const peerEditing = activeTeammates.find((p) => p.field === item.id);
                 return (
                   <button
                     key={item.id}
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    title={peerEditing ? `${peerEditing.name} is editing ${item.label}` : undefined}
                     onClick={() => setSection(item.id)}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors duration-150 ${
                       active
                         ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                         : "text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
-                    } ${peerEditing ? "ring-2 ring-amber-400" : ""}`}
+                    }`}
                   >
                     {item.id === "docs" && (
                       <AlignLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />

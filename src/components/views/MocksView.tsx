@@ -1,5 +1,16 @@
-import { useEffect } from "react";
-import { Pause, Play, Plus, RotateCw, Square, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  Pause,
+  Play,
+  Plus,
+  RotateCw,
+  Server,
+  Square,
+  Trash2,
+} from "lucide-react";
 import {
   isTauriRuntime,
   saveMockServer,
@@ -36,6 +47,14 @@ export function MocksView() {
   const selected = servers.find((s) => s.config.id === selectedMockId) ?? servers[0];
   const hits = mockHits;
   const paused = mockHitsPaused;
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const handleCopyBaseUrl = () => {
+    if (!selected) return;
+    void navigator.clipboard?.writeText(selected.baseUrl);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 1400);
+  };
 
   useEffect(() => {
     void refreshMockServers();
@@ -130,7 +149,7 @@ export function MocksView() {
             <button
               type="button"
               onClick={handleAddMock}
-              className="vz-btn-primary inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold"
+              className="vz-btn-primary inline-flex h-7 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>New Mock</span>
@@ -214,7 +233,7 @@ export function MocksView() {
           <button
             type="button"
             onClick={handleAddMock}
-            className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+            className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
             Create Mock Server
@@ -222,22 +241,32 @@ export function MocksView() {
         </section>
       ) : (
         <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden">
-          <article className="vz-card flex flex-col gap-2.5 rounded-[20px] p-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--vz-border-card)] pb-2">
+          <article className="vz-card flex flex-col gap-3 rounded-[20px] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--vz-border-card)] pb-3">
               <div className="flex min-w-0 items-center gap-3">
-                <PingoMascot
-                  variant="mock"
-                  size={48}
-                  className="shrink-0 rounded-2xl border border-[var(--vz-border-card)]"
-                  label="Pingo mock server host"
-                />
+                <div
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                  style={
+                    selected.running
+                      ? {
+                          backgroundColor: "var(--vz-success-bg)",
+                          color: "var(--vz-success-fg)",
+                        }
+                      : {
+                          backgroundColor: "var(--vz-primary-soft)",
+                          color: "var(--vz-primary)",
+                        }
+                  }
+                >
+                  <Server className="h-4 w-4" strokeWidth={1.75} />
+                </div>
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="truncate text-xl font-bold text-[var(--vz-text-primary)]">
+                    <h1 className="truncate text-base font-bold text-[var(--vz-text-primary)]">
                       {selected.config.name}
                     </h1>
                     <span
-                      className="rounded-full px-3 py-0.5 text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                       style={
                         selected.running
                           ? {
@@ -250,12 +279,30 @@ export function MocksView() {
                             }
                       }
                     >
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{
+                          backgroundColor: selected.running
+                            ? "var(--vz-success-fg)"
+                            : "var(--vz-text-muted)",
+                        }}
+                      />
                       {selected.running ? "Running" : "Stopped"}
                     </span>
                   </div>
-                  <code className="truncate font-mono text-xs text-[var(--vz-primary)]">
-                    {selected.baseUrl}
-                  </code>
+                  <button
+                    type="button"
+                    onClick={handleCopyBaseUrl}
+                    title="Copy mock server URL"
+                    className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-lg bg-[var(--vz-surface-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--vz-primary)] transition-colors hover:bg-[var(--vz-primary-soft)]"
+                  >
+                    <span className="truncate">{selected.baseUrl}</span>
+                    {copiedUrl ? (
+                      <Check className="h-3 w-3 shrink-0" strokeWidth={2} />
+                    ) : (
+                      <Copy className="h-3 w-3 shrink-0 opacity-70" strokeWidth={1.75} />
+                    )}
+                  </button>
                 </div>
               </div>
 
@@ -264,7 +311,7 @@ export function MocksView() {
                   <button
                     type="button"
                     onClick={() => void handleRestart()}
-                    className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+                    className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
                   >
                     <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} /> Restart Server
                   </button>
@@ -272,7 +319,7 @@ export function MocksView() {
                 <button
                   type="button"
                   onClick={() => void handleToggleRun()}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold ${
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold ${
                     selected.running ? "" : "vz-btn-primary"
                   }`}
                   style={
@@ -294,66 +341,105 @@ export function MocksView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 items-center gap-2.5 md:grid-cols-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-[var(--vz-text-secondary)]">
+            <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="flex min-w-0 flex-col gap-1">
+                <label
+                  htmlFor="mock-target-collection"
+                  className="text-[11px] font-semibold uppercase tracking-wide text-[var(--vz-text-muted)]"
+                >
                   Target Collection
                 </label>
-                <select
-                  value={selected.config.collectionId}
-                  onChange={(e) => updateSelectedConfig({ collectionId: e.target.value })}
-                  className="h-10 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-xs font-semibold text-[var(--vz-text-primary)] outline-none"
+                <div className="relative">
+                  <select
+                    id="mock-target-collection"
+                    value={selected.config.collectionId}
+                    onChange={(e) => updateSelectedConfig({ collectionId: e.target.value })}
+                    className="h-9 w-full appearance-none rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] pl-3 pr-8 text-xs font-semibold text-[var(--vz-text-primary)] outline-none transition-colors focus:border-[var(--vz-primary-brand)]"
+                  >
+                    {mockableCollections.length === 0 && <option value="">No collections</option>}
+                    {mockableCollections.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--vz-text-muted)]"
+                    strokeWidth={2}
+                  />
+                </div>
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-1">
+                <label
+                  htmlFor="mock-port-input"
+                  className="text-[11px] font-semibold uppercase tracking-wide text-[var(--vz-text-muted)]"
                 >
-                  {mockableCollections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  Port
+                </label>
+                <div className="flex h-9 items-center rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 focus-within:border-[var(--vz-primary-brand)]">
+                  <span className="mr-1 font-mono text-xs text-[var(--vz-text-muted)]">:</span>
+                  <input
+                    id="mock-port-input"
+                    type="number"
+                    min={1024}
+                    max={65535}
+                    value={selected.config.port}
+                    onChange={(e) => updateSelectedConfig({ port: Number(e.target.value) })}
+                    className="vz-no-spin w-full min-w-0 bg-transparent font-mono text-xs font-semibold tabular-nums text-[var(--vz-text-primary)] outline-none"
+                  />
+                </div>
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-[var(--vz-text-secondary)]">Port</label>
-                <input
-                  type="number"
-                  value={selected.config.port}
-                  onChange={(e) => updateSelectedConfig({ port: Number(e.target.value) })}
-                  className="h-10 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 font-mono text-xs tabular-nums text-[var(--vz-text-primary)] outline-none"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[var(--vz-text-secondary)]">
-                    Simulated Latency
-                  </span>
-                  <span className="font-mono font-semibold tabular-nums text-[var(--vz-primary)]">
+              <div className="flex min-w-0 flex-col gap-1">
+                <label
+                  htmlFor="mock-latency-range"
+                  className="text-[11px] font-semibold uppercase tracking-wide text-[var(--vz-text-muted)]"
+                >
+                  Simulated Latency
+                </label>
+                <div className="flex h-9 items-center gap-2.5 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3">
+                  <input
+                    id="mock-latency-range"
+                    type="range"
+                    min={0}
+                    max={500}
+                    value={selected.config.delayMs}
+                    onChange={(e) => updateSelectedConfig({ delayMs: Number(e.target.value) })}
+                    className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[var(--vz-primary)]"
+                  />
+                  <span className="w-11 shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-[var(--vz-primary)]">
                     {selected.config.delayMs}ms
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={500}
-                  value={selected.config.delayMs}
-                  onChange={(e) => updateSelectedConfig({ delayMs: Number(e.target.value) })}
-                  className="w-full cursor-pointer accent-[var(--vz-primary)]"
-                />
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-[var(--vz-text-secondary)]">
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--vz-text-muted)]">
                   Launch Behavior
                 </span>
-                <label className="flex h-10 cursor-pointer items-center justify-between rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-xs font-medium text-[var(--vz-text-primary)]">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={selected.config.autoStart}
+                  onClick={() => updateSelectedConfig({ autoStart: !selected.config.autoStart })}
+                  className="flex h-9 w-full items-center justify-between rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-xs font-semibold text-[var(--vz-text-primary)] transition-colors hover:border-[var(--vz-primary-brand)]"
+                >
                   <span>Auto-Start</span>
-                  <input
-                    type="checkbox"
-                    checked={selected.config.autoStart}
-                    onChange={(e) => updateSelectedConfig({ autoStart: e.target.checked })}
-                    className="h-4 w-4 rounded accent-[var(--vz-primary)]"
-                  />
-                </label>
+                  <span
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-150 ${
+                      selected.config.autoStart
+                        ? "bg-[var(--vz-primary)]"
+                        : "bg-[var(--vz-border-subtle)]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform duration-150 ${
+                        selected.config.autoStart ? "translate-x-[18px]" : "translate-x-[3px]"
+                      }`}
+                    />
+                  </span>
+                </button>
               </div>
             </div>
           </article>
@@ -377,7 +463,7 @@ export function MocksView() {
                 <button
                   type="button"
                   onClick={() => setMockHitsPaused(!paused)}
-                  className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+                  className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
                 >
                   <Pause className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>{paused ? "Resume" : "Pause"}</span>
@@ -393,7 +479,7 @@ export function MocksView() {
                       onConfirm: () => clearMockHits(),
                     });
                   }}
-                  className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+                  className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>Clear Log</span>

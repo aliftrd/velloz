@@ -457,7 +457,7 @@ export function VarInput({
                 setHoveredVar(null);
                 setEnvModalOpen(true);
               }}
-              className="vz-btn-pill inline-flex h-7 w-fit items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold"
+              className="vz-btn-pill inline-flex h-7 w-fit items-center gap-1.5 rounded-xl px-3 text-[11px] font-semibold"
             >
               <Layers className="h-3 w-3 text-[var(--vz-primary)]" strokeWidth={1.75} />
               Set in Environment

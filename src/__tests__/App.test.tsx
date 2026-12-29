@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { STANDALONE_COLLECTION_ID } from "../store/defaults";
@@ -808,5 +808,136 @@ describe("App — Velloz Stitch Workbench Integration", () => {
 
     fireEvent(window, new Event("focus"));
     expect(hydrateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Save Environment in EnvSwitcherModal until draft is dirty", () => {
+    render(<App />);
+    act(() => {
+      useWorkbenchStore.getState().addEnvironment({
+        id: "env-clean",
+        workspaceId: useWorkbenchStore.getState().activeWorkspaceId,
+        name: "Local",
+        revision: 1,
+        variables: [
+          {
+            id: "v-1",
+            key: "host",
+            initialValue: "localhost",
+            currentValue: "localhost",
+            enabled: true,
+            secret: false,
+          },
+        ],
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Local$/i }));
+    const dlg = screen.getByRole("dialog", { name: "Active Environment Quick Edit" });
+    const saveBtn = within(dlg).getByRole("button", { name: "Save Environment" });
+    expect(saveBtn).toBeDisabled();
+
+    fireEvent.change(within(dlg).getByLabelText("Name"), { target: { value: "Local Edited" } });
+    expect(saveBtn).not.toBeDisabled();
+
+    fireEvent.change(within(dlg).getByLabelText("Name"), { target: { value: "Local" } });
+    expect(saveBtn).toBeDisabled();
+
+    fireEvent.change(within(dlg).getByLabelText("Name"), { target: { value: "Local Saved" } });
+    fireEvent.click(saveBtn);
+    expect(within(dlg).getByRole("button", { name: /Saved!|Save Environment/i })).toBeDisabled();
+  });
+
+  it("prevents Cmd+S from spamming saves once a request is already saved", () => {
+    render(<App />);
+    act(() => {
+      useWorkbenchStore.getState().openNewTab("http", "Users");
+    });
+
+    const saveBtn = screen.getByRole("button", { name: "Save request" });
+    expect(saveBtn).not.toBeDisabled();
+
+    // First Cmd+S saves once and disables the Save button
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    expect(saveBtn).toBeDisabled();
+    const revAfterFirstSave = useWorkbenchStore.getState().collections[0].revision;
+    const logsAfterFirstSave = useWorkbenchStore.getState().consoleLogs.length;
+    const toastsAfterFirstSave = useWorkbenchStore.getState().toasts.length;
+
+    // Repeated Cmd+S presses (and key-hold repeat) are no-ops
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    fireEvent.keyDown(window, { key: "s", metaKey: true, repeat: true });
+    expect(useWorkbenchStore.getState().collections[0].revision).toBe(revAfterFirstSave);
+    expect(useWorkbenchStore.getState().consoleLogs.length).toBe(logsAfterFirstSave);
+    expect(useWorkbenchStore.getState().toasts.length).toBe(toastsAfterFirstSave);
+
+    // Editing re-enables Save and allows saving once again
+    act(() => {
+      const tabId = useWorkbenchStore.getState().activeTabId!;
+      useWorkbenchStore.getState().updateTabUrl(tabId, "https://api.example.com/users");
+    });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    expect(saveBtn).toBeDisabled();
+    expect(useWorkbenchStore.getState().collections[0].revision).toBe(revAfterFirstSave + 1);
+  });
+
+  it("toggles collapsible sidebar with Cmd+B and ignores key repeat", () => {
+    render(<App />);
+    expect(useWorkbenchStore.getState().sidebarCollapsed).toBe(false);
+    expect(screen.getByRole("heading", { name: "Collections" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "b", metaKey: true });
+    expect(useWorkbenchStore.getState().sidebarCollapsed).toBe(true);
+    expect(screen.queryByRole("heading", { name: "Collections" })).not.toBeInTheDocument();
+
+    // Key hold repeat should not immediately flicker sidebar back open
+    fireEvent.keyDown(window, { key: "b", metaKey: true, repeat: true });
+    expect(useWorkbenchStore.getState().sidebarCollapsed).toBe(true);
+
+    // Pressing Cmd+B again expands it
+    fireEvent.keyDown(window, { key: "b", metaKey: true });
+    expect(useWorkbenchStore.getState().sidebarCollapsed).toBe(false);
+    expect(screen.getByRole("heading", { name: "Collections" })).toBeInTheDocument();
+
+    // Views without a collapsible sidebar ignore Cmd+B
+    fireEvent.click(screen.getByRole("button", { name: "Environments" }));
+    fireEvent.keyDown(window, { key: "b", metaKey: true });
+    expect(useWorkbenchStore.getState().sidebarCollapsed).toBe(false);
+  });
+
+  it("handles in-app updates inside SettingsModal without external browser download links", async () => {
+    const tauriMod = await import("../lib/tauri");
+    const checkSpy = vi.spyOn(tauriMod, "checkOtaUpdate").mockResolvedValue({
+      currentVersion: "1.1.1",
+      latestVersion: "1.2.0",
+      available: true,
+      releaseNotes: "Bug fixes and improvements",
+      downloadUrl: null,
+      source: "in-app-updater",
+      message: "Version v1.2.0 is ready to install.",
+      checkedAt: new Date().toISOString(),
+    });
+    const installSpy = vi.spyOn(tauriMod, "installOtaUpdate").mockResolvedValue(undefined);
+
+    render(<App />);
+    act(() => {
+      useWorkbenchStore.getState().setSettingsModalOpen(true);
+    });
+    const dlg = screen.getByRole("dialog", { name: "Workspace Settings" });
+    fireEvent.click(within(dlg).getByRole("button", { name: "OTA Updates" }));
+    expect(within(dlg).queryByPlaceholderText("GitHub owner/repo")).not.toBeInTheDocument();
+
+    fireEvent.click(within(dlg).getByRole("button", { name: "Check for Updates" }));
+    const updateBtn = await within(dlg).findByRole("button", { name: /Update & Restart \(v1\.2\.0\)/i });
+    expect(within(dlg).queryAllByRole("link")).toHaveLength(0);
+    expect(within(dlg).getByText("Bug fixes and improvements")).toBeInTheDocument();
+
+    fireEvent.click(updateBtn);
+    await waitFor(() => {
+      expect(installSpy).toHaveBeenCalledTimes(1);
+    });
+
+    checkSpy.mockRestore();
+    installSpy.mockRestore();
   });
 });

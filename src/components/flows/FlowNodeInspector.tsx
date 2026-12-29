@@ -245,14 +245,14 @@ export function FlowNodeInspector({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] p-1">
+              <div className="flex items-center gap-1.5 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] p-1">
                 <div className="relative shrink-0">
                   <select
                     aria-label="Node HTTP method"
                     value={effectiveReq.method}
                     onChange={(e) => patchFlowRequest({ method: e.target.value as HttpMethod })}
                     style={methodBadgeStyle(effectiveReq.method)}
-                    className="h-8 appearance-none rounded-full pl-3 pr-6 font-mono text-[11px] font-bold outline-none"
+                    className="h-8 appearance-none rounded-xl pl-3 pr-6 font-mono text-[11px] font-bold outline-none"
                   >
                     {HTTP_METHODS.map((m) => (
                       <option key={m} value={m}>
@@ -279,7 +279,7 @@ export function FlowNodeInspector({
                   onClick={() => onRunSingleNode(node)}
                   aria-label="Run This Node"
                   title="Run this node"
-                  className="vz-btn-primary inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[11px] font-semibold"
+                  className="vz-btn-primary inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-3 text-[11px] font-semibold"
                 >
                   <Play className="h-3 w-3" strokeWidth={2} />
                   Run
@@ -529,7 +529,7 @@ export function FlowNodeInspector({
                     <button
                       type="button"
                       onClick={() => onRunSingleNode(node)}
-                      className="vz-btn-primary inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+                      className="vz-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
                     >
                       <Play className="h-3 w-3" strokeWidth={2} />
                       Run This Node
@@ -744,7 +744,7 @@ export function FlowNodeInspector({
                       config: { ...n.config, delayMs: ms },
                     }))
                   }
-                  className="vz-btn-pill rounded-full px-3 py-1 font-mono text-[11px] font-semibold"
+                  className="vz-btn-pill rounded-xl px-3 py-1 font-mono text-[11px] font-semibold"
                 >
                   {ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}
                 </button>

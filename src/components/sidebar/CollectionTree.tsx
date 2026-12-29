@@ -72,8 +72,6 @@ export function CollectionTree() {
     moveRequestStep,
     requestConfirm,
     showToast,
-    teamPresence,
-    teamStatus,
   } = useWorkbenchStore();
 
   const standaloneCol = collections.find((c) => isStandaloneCollection(c)) ?? null;
@@ -633,18 +631,6 @@ export function CollectionTree() {
             >
               {req.name}
             </span>
-            {teamPresence
-              .filter((p) => p.requestId === req.id && p.memberId !== teamStatus?.memberId)
-              .slice(0, 3)
-              .map((p) => (
-                <span
-                  key={p.memberId}
-                  title={`${p.name}${p.field ? ` (${p.field})` : ""}`}
-                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--vz-primary-brand)] text-[9px] font-bold text-white"
-                >
-                  {(p.name.trim()[0] ?? "?").toUpperCase()}
-                </span>
-              ))}
           </button>
         )}
 
@@ -1138,7 +1124,7 @@ export function CollectionTree() {
         </div>
 
         {/* Filter Tree Input */}
-        <div className="flex h-9 items-center gap-2 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3">
+        <div className="flex h-9 items-center gap-2 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-3">
           <Filter className="h-3.5 w-3.5 shrink-0 text-[var(--vz-text-muted)]" strokeWidth={1.75} />
           <input
             type="search"
@@ -1184,7 +1170,7 @@ export function CollectionTree() {
               <button
                 type="button"
                 onClick={() => openCreateModal("collection")}
-                className="vz-btn-primary inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold"
+                className="vz-btn-primary inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 New Collection

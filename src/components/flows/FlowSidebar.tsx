@@ -269,7 +269,7 @@ export function FlowSidebar({ onStartPaletteDrag, onQuickAddItem }: FlowSidebarP
         <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--vz-text-muted)]">
           Requests Palette
         </span>
-        <div className="flex h-8 shrink-0 items-center gap-2 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-2.5">
+        <div className="flex h-8 shrink-0 items-center gap-2 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface)] px-2.5">
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--vz-text-muted)]" strokeWidth={1.75} />
           <input
             type="search"

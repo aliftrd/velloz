@@ -53,9 +53,9 @@ export function WebSocketWorkbench({ tab }: WebSocketWorkbenchProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden text-xs">
-      <div className="vz-card flex items-center gap-2 rounded-full p-1.5">
+      <div className="vz-card flex items-center gap-2 rounded-xl p-1.5">
         <span
-          className="inline-flex h-9 shrink-0 items-center rounded-full px-4 font-mono text-xs font-semibold"
+          className="inline-flex h-9 shrink-0 items-center rounded-xl px-4 font-mono text-xs font-semibold"
           style={{ backgroundColor: "var(--vz-websocket-bg)", color: "var(--vz-websocket-text)" }}
         >
           WS
@@ -84,7 +84,7 @@ export function WebSocketWorkbench({ tab }: WebSocketWorkbenchProps) {
           <button
             type="button"
             onClick={() => void disconnectWs(connId)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-opacity hover:opacity-90"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-opacity hover:opacity-90"
             style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
           >
             <Unplug className="h-3.5 w-3.5" strokeWidth={1.75} /> Disconnect
@@ -97,7 +97,7 @@ export function WebSocketWorkbench({ tab }: WebSocketWorkbenchProps) {
                 addConsoleLog("error", e instanceof Error ? e.message : String(e)),
               )
             }
-            className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-5 text-xs font-semibold"
+            className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-5 text-xs font-semibold"
           >
             <Plug className="h-3.5 w-3.5" strokeWidth={1.75} /> Connect
           </button>
@@ -128,7 +128,7 @@ export function WebSocketWorkbench({ tab }: WebSocketWorkbenchProps) {
                   key={f}
                   type="button"
                   onClick={() => setFormat(f)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold uppercase ${
+                  className={`rounded-xl px-3 py-1 text-xs font-semibold uppercase ${
                     format === f
                       ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                       : "bg-[var(--vz-surface-subtle)] text-[var(--vz-text-secondary)]"
@@ -142,7 +142,7 @@ export function WebSocketWorkbench({ tab }: WebSocketWorkbenchProps) {
               type="button"
               disabled={!connected}
               onClick={() => void sendWs(connId, message, format === "binary")}
-              className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold disabled:opacity-50"
+              className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" strokeWidth={1.75} /> Send Frame
             </button>
@@ -150,7 +150,7 @@ export function WebSocketWorkbench({ tab }: WebSocketWorkbenchProps) {
           <textarea
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            className="min-h-0 flex-1 resize-none rounded-2xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
+            className="min-h-0 flex-1 resize-none rounded-xl border border-[var(--vz-border-card)] bg-[var(--vz-surface-subtle)] p-3 font-mono text-[13px] text-[var(--vz-text-primary)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-[var(--vz-primary-brand)] focus:shadow-[inset_0_0_0_1px_var(--vz-primary-brand)]"
           />
         </section>
 
@@ -171,7 +171,7 @@ export function WebSocketWorkbench({ tab }: WebSocketWorkbenchProps) {
                   key={id}
                   type="button"
                   onClick={() => setFilter(id)}
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  className={`rounded-xl px-2.5 py-1 text-xs font-semibold ${
                     filter === id
                       ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                       : "bg-[var(--vz-surface-subtle)] text-[var(--vz-text-secondary)]"

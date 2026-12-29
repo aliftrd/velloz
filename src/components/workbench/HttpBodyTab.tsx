@@ -81,7 +81,7 @@ export function HttpBodyTab({
                 onChange={(e) =>
                   onChangeBody({ mode: "raw", language: e.target.value, content: rawBody })
                 }
-                className="cursor-pointer appearance-none rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] py-1 pl-3 pr-7 font-mono text-[11px] font-semibold text-[var(--vz-text-primary)] outline-none"
+                className="cursor-pointer appearance-none rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] py-1 pl-3 pr-7 font-mono text-[11px] font-semibold text-[var(--vz-text-primary)] outline-none"
               >
                 <option value="json">JSON</option>
                 <option value="text">Text</option>
@@ -103,14 +103,14 @@ export function HttpBodyTab({
             <button
               type="button"
               onClick={onBeautify}
-              className="vz-btn-pill inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold"
+              className="vz-btn-pill inline-flex h-7 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold"
             >
               <Wand2 className="h-3 w-3" strokeWidth={1.75} /> Beautify
             </button>
             <button
               type="button"
               onClick={onMinify}
-              className="vz-btn-pill inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-semibold"
+              className="vz-btn-pill inline-flex h-7 items-center rounded-xl px-2.5 text-[11px] font-semibold"
             >
               Minify
             </button>

@@ -67,7 +67,7 @@ export function ConfirmDialog() {
             type="button"
             aria-label="Cancel confirmation"
             onClick={closeConfirm}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--vz-text-muted)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -77,7 +77,7 @@ export function ConfirmDialog() {
           <button
             type="button"
             onClick={closeConfirm}
-            className="vz-btn-pill h-9 rounded-full px-4 text-xs font-semibold"
+            className="vz-btn-pill h-9 rounded-xl px-4 text-xs font-semibold"
           >
             Cancel
           </button>
@@ -85,7 +85,7 @@ export function ConfirmDialog() {
             <button
               type="button"
               onClick={handleSecondary}
-              className="vz-btn-primary inline-flex h-9 items-center justify-center rounded-full px-4 text-xs font-semibold"
+              className="vz-btn-primary inline-flex h-9 items-center justify-center rounded-xl px-4 text-xs font-semibold"
             >
               {confirmDialog.secondaryLabel}
             </button>
@@ -94,7 +94,7 @@ export function ConfirmDialog() {
             type="button"
             autoFocus
             onClick={handleConfirm}
-            className="inline-flex h-9 items-center justify-center rounded-full px-5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+            className="inline-flex h-9 items-center justify-center rounded-xl px-5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
             style={{ backgroundColor: "var(--vz-danger-fg)" }}
           >
             {confirmDialog.confirmLabel ?? "Delete"}

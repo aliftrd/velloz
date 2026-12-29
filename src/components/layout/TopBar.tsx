@@ -17,7 +17,6 @@ import {
   SlidersHorizontal,
   Trash2,
   Upload,
-  Users,
   X,
 } from "lucide-react";
 import { googleAuthLogout } from "../../lib/tauri";
@@ -47,9 +46,7 @@ export function TopBar() {
     setEnvModalOpen,
     setCookiesModalOpen,
     setImportModalOpen,
-    setTeamModalOpen,
     requestConfirm,
-    teamStatus,
     authUser,
     setAuthUser,
   } = useWorkbenchStore();
@@ -118,7 +115,7 @@ export function TopBar() {
                 setLayoutMenuOpen(false);
               }
             }}
-            className={`inline-flex h-9 items-center gap-2 rounded-full border px-3 transition-colors duration-150 ${
+            className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 transition-colors duration-150 ${
               wsMenuOpen
                 ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)]"
                 : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] hover:bg-[var(--vz-primary-soft)]"
@@ -330,14 +327,14 @@ export function TopBar() {
                         setNewWsMode(false);
                         setNewWsName("");
                       }}
-                      className="vz-btn-pill h-7 rounded-full px-3 text-[11px] font-semibold"
+                      className="vz-btn-pill h-7 rounded-xl px-3 text-[11px] font-semibold"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={!newWsName.trim()}
-                      className="vz-btn-primary h-7 rounded-full px-3 text-[11px] font-semibold disabled:opacity-40"
+                      className="vz-btn-primary h-7 rounded-xl px-3 text-[11px] font-semibold disabled:opacity-40"
                     >
                       Create
                     </button>
@@ -387,7 +384,7 @@ export function TopBar() {
               setWsMenuOpen(false);
               setLayoutMenuOpen(false);
             }}
-            className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+            className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
           >
             <Plus className="h-4 w-4" strokeWidth={1.75} />
             <span>New</span>
@@ -492,7 +489,7 @@ export function TopBar() {
           type="button"
           onClick={() => setEnvModalOpen(true)}
           title="Switch or Quick-Edit Active Environment (CMD + E)"
-          className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--vz-border-subtle)] px-3 text-xs font-semibold transition-colors duration-150"
+          className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--vz-border-subtle)] px-3 text-xs font-semibold transition-colors duration-150"
           style={
             activeEnv
               ? { backgroundColor: "var(--vz-success-bg)", color: "var(--vz-success-fg)" }
@@ -512,9 +509,9 @@ export function TopBar() {
         <button
           type="button"
           aria-label="Import"
-          title="Import Postman v2.1, OpenAPI, cURL"
+          title="Import Velloz Collection, OpenAPI, or cURL"
           onClick={() => setImportModalOpen(true)}
-          className="vz-btn-pill inline-flex h-9 w-9 items-center justify-center rounded-full"
+          className="vz-btn-pill inline-flex h-9 w-9 items-center justify-center rounded-xl"
         >
           <Upload className="h-4 w-4" strokeWidth={1.75} />
         </button>
@@ -524,32 +521,9 @@ export function TopBar() {
           aria-label="Variables quick inspector"
           title="Variables"
           onClick={() => setVarsInspectorOpen(true)}
-          className="vz-btn-pill inline-flex h-9 w-9 items-center justify-center rounded-full"
+          className="vz-btn-pill inline-flex h-9 w-9 items-center justify-center rounded-xl"
         >
           <Braces className="h-4 w-4" strokeWidth={1.75} />
-        </button>
-
-        <button
-          type="button"
-          aria-label="Team sync status"
-          title={`Team Sync: ${teamStatus?.status ?? "offline"}`}
-          onClick={() => setTeamModalOpen(true)}
-          className="vz-btn-pill relative inline-flex h-9 w-9 items-center justify-center rounded-full"
-        >
-          <Users className="h-4 w-4" strokeWidth={1.75} />
-          <span
-            className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-[var(--vz-surface)]"
-            style={{
-              backgroundColor:
-                teamStatus?.status === "connected"
-                  ? "var(--vz-success-fg)"
-                  : teamStatus?.status === "connecting" || teamStatus?.status === "reconnecting"
-                    ? "#f59e0b"
-                    : teamStatus?.status === "unauthorized"
-                      ? "var(--vz-danger-fg)"
-                      : "var(--vz-text-muted)",
-            }}
-          />
         </button>
 
         {/* Layout Preferences & Tools Popover */}
@@ -563,7 +537,7 @@ export function TopBar() {
               setWsMenuOpen(false);
               setNewMenuOpen(false);
             }}
-            className="vz-btn-pill inline-flex h-9 w-9 items-center justify-center rounded-full"
+            className="vz-btn-pill inline-flex h-9 w-9 items-center justify-center rounded-xl"
           >
             <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -579,7 +553,7 @@ export function TopBar() {
                     type="button"
                     aria-pressed={responseLayout === "right"}
                     onClick={() => setResponseLayout("right")}
-                    className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors ${
                       responseLayout === "right"
                         ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
                         : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -591,7 +565,7 @@ export function TopBar() {
                     type="button"
                     aria-pressed={responseLayout === "bottom"}
                     onClick={() => setResponseLayout("bottom")}
-                    className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors ${
                       responseLayout === "bottom"
                         ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
                         : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -616,7 +590,7 @@ export function TopBar() {
                       key={preset.px}
                       type="button"
                       onClick={() => setSidebarWidth(preset.px)}
-                      className={`h-8 rounded-lg text-xs font-semibold transition-colors ${
+                      className={`h-8 rounded-xl text-xs font-semibold transition-colors ${
                         Math.abs(sidebarWidth - preset.px) < 15
                           ? "bg-[var(--vz-surface)] text-[var(--vz-primary)] shadow-sm"
                           : "text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
@@ -639,17 +613,6 @@ export function TopBar() {
                 >
                   <Cookie className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
                   Cookie Manager
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTeamModalOpen(true);
-                    setLayoutMenuOpen(false);
-                  }}
-                  className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left font-semibold text-[var(--vz-text-primary)] hover:bg-[var(--vz-surface-subtle)]"
-                >
-                  <Users className="h-3.5 w-3.5 text-[var(--vz-text-secondary)]" strokeWidth={1.75} />
-                  Team &amp; Git Sync
                 </button>
                 <button
                   type="button"

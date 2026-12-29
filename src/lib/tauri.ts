@@ -17,10 +17,6 @@ import type {
   RequestItem,
   RequestSettings,
   RunnerSummary,
-  TeamInviteSummary,
-  TeamMemberSummary,
-  TeamRole,
-  TeamSyncStatus,
   Workspace,
 } from "../types/velloz";
 
@@ -161,11 +157,6 @@ export async function saveEnvironment(environment: Environment): Promise<Environ
 export async function deleteEnvironment(workspaceId: string, environmentId: string): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke("delete_environment", { workspaceId, environmentId });
-}
-
-export async function exportEnvironmentPostman(environment: Environment): Promise<string> {
-  if (!isTauriRuntime()) return JSON.stringify(environment, null, 2);
-  return invoke<string>("export_environment_postman", { environment });
 }
 
 export async function loadGlobals(workspaceId: string): Promise<EnvVariable[]> {
@@ -417,118 +408,6 @@ export async function stopMcpServer(): Promise<McpServerStatus> {
   return invoke<McpServerStatus>("stop_mcp_server");
 }
 
-const OFFLINE_TEAM_STATUS: TeamSyncStatus = {
-  status: "offline",
-  serverUrl: "",
-  lastSeq: 0,
-  outboxCount: 0,
-  conflicts: [],
-  presence: [],
-};
-
-export async function teamGetStatus(workspaceId: string): Promise<TeamSyncStatus> {
-  if (!isTauriRuntime()) return OFFLINE_TEAM_STATUS;
-  return invoke<TeamSyncStatus>("team_get_status", { workspaceId });
-}
-
-export async function firebaseCreateTeam(
-  workspaceId: string,
-  workspaceName: string,
-): Promise<TeamSyncStatus> {
-  return invoke<TeamSyncStatus>("firebase_create_team", { workspaceId, workspaceName });
-}
-
-export async function firebaseJoinTeam(
-  workspaceId: string,
-  inviteCode: string,
-): Promise<TeamSyncStatus> {
-  return invoke<TeamSyncStatus>("firebase_join_team", { workspaceId, inviteCode });
-}
-
-export async function teamSetupOwner(
-  workspaceId: string,
-  serverUrl: string,
-  setupCode: string,
-  name: string,
-  workspaceName?: string,
-): Promise<TeamSyncStatus> {
-  return invoke<TeamSyncStatus>("team_setup_owner", {
-    workspaceId,
-    serverUrl,
-    setupCode,
-    name,
-    workspaceName: workspaceName || null,
-  });
-}
-
-export async function teamJoin(
-  workspaceId: string,
-  serverUrl: string,
-  inviteCode: string,
-  name: string,
-): Promise<TeamSyncStatus> {
-  return invoke<TeamSyncStatus>("team_join", { workspaceId, serverUrl, inviteCode, name });
-}
-
-export async function teamDisconnect(workspaceId: string): Promise<TeamSyncStatus> {
-  if (!isTauriRuntime()) return OFFLINE_TEAM_STATUS;
-  return invoke<TeamSyncStatus>("team_disconnect", { workspaceId });
-}
-
-export async function teamCreateInvite(
-  workspaceId: string,
-  role: Exclude<TeamRole, "owner">,
-  expiresInDays = 7,
-): Promise<{ id: string; code: string; role: TeamRole; expiresAt: string }> {
-  return invoke("team_create_invite", { workspaceId, role, expiresInDays });
-}
-
-export async function teamListInvites(workspaceId: string): Promise<TeamInviteSummary[]> {
-  if (!isTauriRuntime()) return [];
-  return invoke<TeamInviteSummary[]>("team_list_invites", { workspaceId });
-}
-
-export async function teamRevokeInvite(workspaceId: string, inviteId: string): Promise<void> {
-  await invoke("team_revoke_invite", { workspaceId, inviteId });
-}
-
-export async function teamListMembers(workspaceId: string): Promise<TeamMemberSummary[]> {
-  if (!isTauriRuntime()) return [];
-  return invoke<TeamMemberSummary[]>("team_list_members", { workspaceId });
-}
-
-export async function teamRevokeMember(workspaceId: string, memberId: string): Promise<void> {
-  await invoke("team_revoke_member", { workspaceId, memberId });
-}
-
-export async function teamSyncNow(workspaceId: string): Promise<TeamSyncStatus> {
-  if (!isTauriRuntime()) return OFFLINE_TEAM_STATUS;
-  return invoke<TeamSyncStatus>("team_sync_now", { workspaceId });
-}
-
-export async function teamResolveConflict(
-  workspaceId: string,
-  itemType: "collection" | "folder" | "request" | "environment",
-  itemId: string,
-  choice: "local" | "server",
-): Promise<TeamSyncStatus> {
-  return invoke<TeamSyncStatus>("team_resolve_conflict", {
-    workspaceId,
-    itemType,
-    itemId,
-    choice,
-  });
-}
-
-export async function teamSendPresence(
-  workspaceId: string,
-  requestId: string | null,
-  field: string | null,
-): Promise<void> {
-  if (!isTauriRuntime()) return;
-  await invoke("team_send_presence", { workspaceId, requestId, field });
-}
-
 export async function googleAuthGetState(): Promise<GoogleAuthState> {
   if (!isTauriRuntime()) {
     return { user: null, configured: false };
@@ -548,20 +427,6 @@ export async function googleAuthLogout(): Promise<void> {
   await invoke("google_auth_logout");
 }
 
-export async function exportWorkspaceGitFolder(
-  workspaceId: string,
-  repoRoot: string,
-): Promise<void> {
-  await invoke("export_workspace_git_folder", { workspaceId, repoRoot });
-}
-
-export async function importWorkspaceGitFolder(
-  workspaceId: string,
-  repoRoot: string,
-): Promise<[number, number]> {
-  return invoke<[number, number]>("import_workspace_git_folder", { workspaceId, repoRoot });
-}
-
 export interface OtaUpdateInfo {
   currentVersion: string;
   latestVersion: string;
@@ -573,22 +438,30 @@ export interface OtaUpdateInfo {
   checkedAt: string;
 }
 
-export async function checkOtaUpdate(
-  githubRepo?: string,
-  customManifestUrl?: string,
-): Promise<OtaUpdateInfo> {
+export interface OtaProgressEvent {
+  stage: "checking" | "downloading" | "installing" | "restarting" | "up_to_date" | string;
+  downloadedBytes: number;
+  totalBytes?: number | null;
+  message: string;
+}
+
+export async function checkOtaUpdate(): Promise<OtaUpdateInfo> {
   if (!isTauriRuntime()) {
     return {
-      currentVersion: "1.0.0",
-      latestVersion: "1.0.0",
+      currentVersion: "1.1.1",
+      latestVersion: "1.1.1",
       available: false,
       source: "browser-preview",
-      message: "OTA checks run inside the Tauri desktop app.",
+      message: "In-app updates run inside the Velloz desktop app.",
       checkedAt: new Date().toISOString(),
     };
   }
-  return invoke<OtaUpdateInfo>("check_ota_update", {
-    githubRepo: githubRepo || null,
-    customManifestUrl: customManifestUrl || null,
-  });
+  return invoke<OtaUpdateInfo>("check_ota_update");
+}
+
+export async function installOtaUpdate(): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error("In-app updates run inside the Velloz desktop app.");
+  }
+  await invoke("install_ota_update");
 }

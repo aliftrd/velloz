@@ -124,7 +124,7 @@ export function ResponsePane({ response }: ResponsePaneProps) {
                 <button
                   type="button"
                   onClick={() => setEnvModalOpen(true)}
-                  className="vz-btn-primary inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+                  className="vz-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
                 >
                   <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
                   Set Environment
@@ -132,7 +132,7 @@ export function ResponsePane({ response }: ResponsePaneProps) {
                 <button
                   type="button"
                   onClick={() => setVarsInspectorOpen(true)}
-                  className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+                  className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
                 >
                   <Braces className="h-3.5 w-3.5" strokeWidth={1.75} />
                   Inspect Vars
@@ -201,7 +201,7 @@ export function ResponsePane({ response }: ResponsePaneProps) {
           <button
             type="button"
             onClick={copyBody}
-            className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+            className="vz-btn-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
           >
             {copied ? (
               <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -235,7 +235,7 @@ export function ResponsePane({ response }: ResponsePaneProps) {
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
+            className={`shrink-0 rounded-xl px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
               tab === id
                 ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                 : "text-[var(--vz-text-secondary)] hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"

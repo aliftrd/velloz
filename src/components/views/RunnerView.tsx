@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   Database,
   Gauge,
   Layers,
@@ -227,7 +228,7 @@ export function RunnerView() {
             <button
               type="button"
               onClick={() => void handleRun()}
-              className="vz-btn-primary inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold"
+              className="vz-btn-primary inline-flex h-7 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>New Run</span>
@@ -316,25 +317,96 @@ export function RunnerView() {
 
       {/* Main Runner Workspace */}
       <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden">
-        {/* Hero Run Banner */}
-        <div className="vz-hero-banner flex flex-wrap items-center justify-between gap-2.5 rounded-[20px] p-2.5">
-          <div className="flex min-w-0 items-center gap-4">
-            <PingoMascot
-              variant="celebrate"
-              size={56}
-              className="shrink-0 rounded-2xl border border-white/60 shadow-[0_4px_12px_rgba(37,137,255,0.18)]"
-              label="Pingo celebrating collection run"
-            />
-            <div className="flex min-w-0 flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-2">
+        {/* Runner Header & Controls Card */}
+        <article className="vz-card flex flex-col gap-3 rounded-[20px] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--vz-border-card)] pb-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]">
+                <Play className="h-4 w-4 fill-current" strokeWidth={1.75} />
+              </div>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate text-base font-bold text-[var(--vz-text-primary)]">
+                    {selectedCol?.name ?? "Collection Runner"}
+                  </h1>
+                  {progress && (
+                    <span className="rounded-full bg-[var(--vz-primary-soft)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--vz-primary)]">
+                      {progress.done}/{progress.total}
+                    </span>
+                  )}
+                  {selectedRun && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--vz-success-bg)",
+                        color: "var(--vz-success-fg)",
+                      }}
+                    >
+                      <Check className="h-3 w-3" strokeWidth={2.25} />
+                      <span className="font-mono tabular-nums">{passRate}%</span>
+                      <span>
+                        ({selectedRun.passedTests}/
+                        {selectedRun.totalTests || selectedRun.results.length} passed)
+                      </span>
+                    </span>
+                  )}
+                </div>
+                <span className="truncate text-xs text-[var(--vz-text-muted)]">
+                  Execute collection requests sequentially with iterations, delays, and test
+                  assertions
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {running && currentRunId ? (
+                <button
+                  type="button"
+                  onClick={() => void stopCollectionRun(currentRunId)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+                  style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
+                >
+                  <Square className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Stop Run</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={running || !collectionId}
+                  onClick={() => void handleRun()}
+                  className="vz-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-60"
+                >
+                  <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Run Collection</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div
+            className={`grid grid-cols-1 items-end gap-2.5 sm:grid-cols-2 ${
+              selectedCol && selectedCol.folders.length > 0
+                ? "xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,0.75fr)_minmax(0,0.85fr)_auto]"
+                : "xl:grid-cols-[minmax(0,1.6fr)_minmax(0,0.85fr)_minmax(0,0.95fr)_auto]"
+            }`}
+          >
+            <div className="flex min-w-0 flex-col gap-1">
+              <label
+                htmlFor="runner-collection-select"
+                className="text-[11px] font-semibold uppercase tracking-wide text-[var(--vz-text-muted)]"
+              >
+                Collection
+              </label>
+              <div className="relative">
                 <select
+                  id="runner-collection-select"
                   aria-label="Select collection to run"
                   value={collectionId}
                   onChange={(e) => {
                     setCollectionId(e.target.value);
                     setFolderId("");
                   }}
-                  className="h-9 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-3.5 text-sm font-bold text-[var(--vz-text-primary)] outline-none"
+                  className="h-9 w-full appearance-none rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] pl-3 pr-8 text-xs font-semibold text-[var(--vz-text-primary)] outline-none transition-colors focus:border-[var(--vz-primary-brand)]"
                 >
                   {runnableCollections.length === 0 && <option value="">No collections yet</option>}
                   {runnableCollections.map((c) => (
@@ -343,12 +415,28 @@ export function RunnerView() {
                     </option>
                   ))}
                 </select>
-                {selectedCol && selectedCol.folders.length > 0 && (
+                <ChevronDown
+                  className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--vz-text-muted)]"
+                  strokeWidth={2}
+                />
+              </div>
+            </div>
+
+            {selectedCol && selectedCol.folders.length > 0 && (
+              <div className="flex min-w-0 flex-col gap-1">
+                <label
+                  htmlFor="runner-folder-select"
+                  className="text-[11px] font-semibold uppercase tracking-wide text-[var(--vz-text-muted)]"
+                >
+                  Folder Scope
+                </label>
+                <div className="relative">
                   <select
+                    id="runner-folder-select"
                     aria-label="Select folder scope"
                     value={folderId}
                     onChange={(e) => setFolderId(e.target.value)}
-                    className="h-9 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-3 text-xs font-semibold text-[var(--vz-text-secondary)] outline-none"
+                    className="h-9 w-full appearance-none rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] pl-3 pr-8 text-xs font-semibold text-[var(--vz-text-secondary)] outline-none transition-colors focus:border-[var(--vz-primary-brand)]"
                   >
                     <option value="">All Folders</option>
                     {selectedCol.folders.map((f) => (
@@ -357,104 +445,77 @@ export function RunnerView() {
                       </option>
                     ))}
                   </select>
-                )}
-                {selectedRun && (
-                  <span
-                    className="rounded-full px-3 py-1 text-xs font-semibold"
-                    style={{
-                      backgroundColor: "var(--vz-success-bg)",
-                      color: "var(--vz-success-fg)",
-                    }}
-                  >
-                    {selectedRun.passedTests}/{selectedRun.totalTests || selectedRun.results.length}{" "}
-                    Passed
-                  </span>
-                )}
+                  <ChevronDown
+                    className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--vz-text-muted)]"
+                    strokeWidth={2}
+                  />
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <label className="inline-flex items-center gap-1.5 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-3 py-1 font-mono text-[var(--vz-text-primary)]">
-                  <span>Iterations:</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={iterations}
-                    onChange={(e) => setIterations(Math.max(1, Number(e.target.value)))}
-                    className="w-12 bg-transparent font-semibold outline-none"
-                  />
-                </label>
-                <label className="inline-flex items-center gap-1.5 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-3 py-1 font-mono text-[var(--vz-text-primary)]">
-                  <span>Delay (ms):</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={delayMs}
-                    onChange={(e) => setDelayMs(Math.max(0, Number(e.target.value)))}
-                    className="w-16 bg-transparent font-semibold outline-none"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setDataDrawerOpen((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold transition-colors ${
-                    dataDrawerOpen || iterationDataRaw.trim()
-                      ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
-                      : "border-[var(--vz-border-card)] bg-[var(--vz-surface)] text-[var(--vz-text-secondary)] hover:text-[var(--vz-text-primary)]"
-                  }`}
-                >
-                  <Database className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>Data (CSV / JSON)</span>
-                </button>
+            )}
+
+            <div className="flex min-w-0 flex-col gap-1">
+              <label
+                htmlFor="runner-iterations-input"
+                className="text-[11px] font-semibold uppercase tracking-wide text-[var(--vz-text-muted)]"
+              >
+                Iterations
+              </label>
+              <div className="flex h-9 items-center rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 focus-within:border-[var(--vz-primary-brand)]">
+                <input
+                  id="runner-iterations-input"
+                  type="number"
+                  min={1}
+                  value={iterations}
+                  onChange={(e) => setIterations(Math.max(1, Number(e.target.value)))}
+                  className="vz-no-spin w-full min-w-0 bg-transparent font-mono text-xs font-semibold tabular-nums text-[var(--vz-text-primary)] outline-none"
+                />
+                <span className="ml-1.5 shrink-0 text-[11px] font-medium text-[var(--vz-text-muted)]">
+                  runs
+                </span>
               </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-3">
-            {progress && (
-              <span className="rounded-full bg-[var(--vz-surface)] px-3 py-1 font-mono text-xs font-semibold text-[var(--vz-primary)]">
-                {progress.done}/{progress.total}
-              </span>
-            )}
-            {selectedRun && (
-              <div className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--vz-border-card)] bg-[var(--vz-surface)] px-4 text-xs font-semibold">
-                <span
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full"
-                  style={{
-                    backgroundColor: "var(--vz-success-bg)",
-                    color: "var(--vz-success-fg)",
-                  }}
-                >
-                  <Check className="h-3.5 w-3.5" strokeWidth={2} />
+            <div className="flex min-w-0 flex-col gap-1">
+              <label
+                htmlFor="runner-delay-input"
+                className="text-[11px] font-semibold uppercase tracking-wide text-[var(--vz-text-muted)]"
+              >
+                Delay
+              </label>
+              <div className="flex h-9 items-center rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 focus-within:border-[var(--vz-primary-brand)]">
+                <input
+                  id="runner-delay-input"
+                  type="number"
+                  min={0}
+                  value={delayMs}
+                  onChange={(e) => setDelayMs(Math.max(0, Number(e.target.value)))}
+                  className="vz-no-spin w-full min-w-0 bg-transparent font-mono text-xs font-semibold tabular-nums text-[var(--vz-text-primary)] outline-none"
+                />
+                <span className="ml-1.5 shrink-0 font-mono text-[11px] font-medium text-[var(--vz-text-muted)]">
+                  ms
                 </span>
-                <span className="font-mono tabular-nums text-[var(--vz-text-primary)]">
-                  {passRate}%
-                </span>
-                <span style={{ color: "var(--vz-success-fg)" }}>Passed</span>
               </div>
-            )}
+            </div>
 
-            {running && currentRunId ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--vz-text-muted)]">
+                Data File
+              </span>
               <button
                 type="button"
-                onClick={() => void stopCollectionRun(currentRunId)}
-                className="inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold"
-                style={{ backgroundColor: "var(--vz-danger-bg)", color: "var(--vz-danger-fg)" }}
+                onClick={() => setDataDrawerOpen((v) => !v)}
+                className={`inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+                  dataDrawerOpen || iterationDataRaw.trim()
+                    ? "border-[var(--vz-primary-brand)] bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
+                    : "border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] text-[var(--vz-text-secondary)] hover:border-[var(--vz-primary-brand)] hover:text-[var(--vz-text-primary)]"
+                }`}
               >
-                <Square className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>Stop Run</span>
+                <Database className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <span>CSV / JSON</span>
               </button>
-            ) : (
-              <button
-                type="button"
-                disabled={running || !collectionId}
-                onClick={() => void handleRun()}
-                className="vz-btn-primary inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-60"
-              >
-                <Play className="h-4 w-4" strokeWidth={1.75} />
-                <span>Run Collection</span>
-              </button>
-            )}
+            </div>
           </div>
-        </div>
+        </article>
 
         {dataDrawerOpen && (
           <div className="vz-card flex flex-col gap-2 rounded-[20px] p-2.5 text-xs">
@@ -548,7 +609,7 @@ export function RunnerView() {
                     key={id}
                     type="button"
                     onClick={() => setFilter(id)}
-                    className={`h-8 rounded-full px-3 text-xs font-semibold ${
+                    className={`h-8 rounded-xl px-3 text-xs font-semibold ${
                       filter === id
                         ? "bg-[var(--vz-primary-soft)] text-[var(--vz-primary)]"
                         : "bg-[var(--vz-surface-subtle)] text-[var(--vz-text-secondary)]"

@@ -34,7 +34,7 @@ export function ConsoleDrawer() {
                   onConfirm: clearConsoleLogs,
                 })
               }
-              className="inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-[var(--vz-text-muted)] transition-colors hover:bg-[var(--vz-danger-bg)] hover:text-[var(--vz-danger-fg)]"
+              className="inline-flex h-6 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold text-[var(--vz-text-muted)] transition-colors hover:bg-[var(--vz-danger-bg)] hover:text-[var(--vz-danger-fg)]"
             >
               <Trash2 className="h-3 w-3" strokeWidth={1.75} />
               <span>Clear</span>
@@ -44,7 +44,7 @@ export function ConsoleDrawer() {
             type="button"
             aria-label={consoleOpen ? "Collapse console" : "Expand console"}
             onClick={toggleConsole}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--vz-text-secondary)] transition-colors hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
+            className="inline-flex h-6 w-6 items-center justify-center rounded-xl text-[var(--vz-text-secondary)] transition-colors hover:bg-[var(--vz-surface-subtle)] hover:text-[var(--vz-text-primary)]"
           >
             {consoleOpen ? (
               <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} />

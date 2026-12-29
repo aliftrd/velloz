@@ -1,93 +1,79 @@
 # Velloz — Local API Studio
 
-Desktop API client (Tauri v2, React 19, TypeScript, Rust) with local-first storage and optional self-hosted team sync via `velloz-server`.
+Velloz is a fast, local-first desktop API client for macOS, Windows, and Linux. Build, test, mock, and automate HTTP, GraphQL, WebSocket, and Server-Sent Events (SSE) requests with all data stored locally on your machine.
 
-- All local features work offline with no account or server.
-- Secrets and `current_value` never leave the laptop (stripped on sync, Git export, Postman export, and OpenAPI export; `{{var}}` references are preserved).
-- Team device tokens and Google OAuth sessions are stored in the OS keychain (server stores only SHA-256 hashes).
+## Installation
 
-## Google OAuth Desktop Sign-In
+Download the latest release for your platform from the [Releases](https://github.com/aliftrd/velloz/releases) page:
 
-Velloz requires signing in with Google OAuth (Authorization Code + PKCE over an ephemeral `http://127.0.0.1:<port>/callback` loopback server). OAuth credentials are **embedded at compile time** and cannot be changed by end users in the app UI.
+- **macOS (Apple Silicon & Intel):** Open the `.dmg` file and drag **Velloz** into **Applications**.
+- **Windows:** Run the `.exe` or `.msi` installer.
+- **Linux (Debian / Ubuntu):** Install the `.deb` package:
+  ```bash
+  sudo dpkg -i velloz_*.deb
+  ```
 
-1. In Google Cloud Console → **APIs & Services → Credentials**, create an **OAuth client ID** of type **Desktop app**.
-2. In GitHub Repository **Settings → Secrets and variables → Actions**, add:
-   - `VELLOZ_GOOGLE_CLIENT_ID`
-   - `VELLOZ_GOOGLE_CLIENT_SECRET`
-3. Pushing to `main` (or running the `Build Desktop App` workflow) automatically embeds both secrets into the macOS, Windows, and Linux binaries without storing secrets in Git.
-4. For local dev builds, pass them via environment variables:
-   ```bash
-   VELLOZ_GOOGLE_CLIENT_ID="..." VELLOZ_GOOGLE_CLIENT_SECRET="..." npm run tauri dev
-   ```
+## Getting Started
 
-## Running `velloz-server` (Self-Hosted)
+1. Launch **Velloz** and click **Continue with Google** to sign in with your Google account in your browser.
+2. Once signed in, Velloz stays signed in automatically on subsequent launches until you explicitly click **Sign Out** from your profile avatar in the bottom-left rail.
+3. Click **+ New** (or press `Cmd+N` / `Ctrl+N`) to open a request tab, enter a URL, and click **Send** (`Cmd+Enter` / `Ctrl+Enter`).
 
-```bash
-cargo run --release -p velloz-server
-```
+## Features
 
-Environment variables:
-- `VELLOZ_PORT` — listening port (default: `3746`, binds `0.0.0.0`)
-- `VELLOZ_DB` — SQLite database path (default: `./velloz-server.db`)
+### Workspaces & Collections
+- Switch between workspaces or create new ones from the top-left workspace selector.
+- Organize endpoints inside **Collections** and nested **Folders**.
+- Drag and drop requests or folders to reorder them.
+- Press `Cmd+S` / `Ctrl+S` (or click the Save button) to save modified tabs back to their collection.
 
-On **first run**, the server prints a single-use setup code (`VZ-XXXX-XXXX`):
+### Request Workbench
+- **HTTP:** Query params, headers, authentication (Inherit, Bearer, Basic, API Key, OAuth 2.0), body modes (JSON, form-urlencoded, multipart, raw, binary), pre-request & test scripts, request docs, and per-request timeout/SSL/HTTP version settings.
+- **GraphQL:** Query and variables editor with schema introspection.
+- **WebSocket & SSE:** Connect to live streams, send messages, and inspect incoming events in real time.
+- **Code Snippets:** Click the code icon in the URL bar to generate ready-to-use snippets for your active request.
 
-```text
-========================================
-  Velloz Server First-Run Setup Code
-  Code: VZ-XXXX-XXXX
-  (Single-use — creates the Owner)
-========================================
-```
+### Environments & Variables
+- Manage **Environments** and **Globals** from the left rail or click the active environment pill in the top bar (`Cmd+E` / `Ctrl+E`) to switch or quick-edit variables.
+- Reference variables anywhere in URLs, headers, auth, or bodies using `{{variable_name}}`.
+- Mark sensitive entries as **Secret** to mask their values in the UI and strip them on export.
 
-In Velloz desktop, open **Team Sync** → **First-Run Owner Setup**, enter the server URL, setup code, and your name. Afterward, the Owner can create single-use `editor` or `viewer` invite codes (default 7-day expiration) and revoke invites or members.
+### Import & Export
+- **Import (`Cmd+I` / `Ctrl+I`):** Import cURL commands, Velloz / collection & environment JSON, or OpenAPI 3.0 specifications.
+- **Export:** Open a collection's menu and choose **Export** to save as **Postman v2.1** or **OpenAPI 3.0 (JSON)**. Secret values and `currentValue` fields are automatically omitted while `{{var}}` references are preserved.
 
-If the first-run code was lost before creating the owner, restart once with `--reset-setup-code`:
+### Flows
+- Open **Flows** from the left rail to chain multiple saved requests visually on a canvas.
+- Connect nodes, pass extracted response values to downstream steps, and run multi-step API sequences with live status feedback.
 
-```bash
-cargo run --release -p velloz-server -- --reset-setup-code
-```
+### Mock Servers
+- Open **Mocks** from the left rail to start local HTTP mock servers backed by your collections.
+- Inspect incoming requests in real time with pause and clear controls.
 
-## LAN Access
+### Collection Runner
+- Open **Runner** from the left rail to run an entire collection sequentially with configurable iterations, delays, and assertion pass/fail results.
 
-`velloz-server` binds `0.0.0.0:3746` so teammates on the same office LAN can connect using the host PC's LAN IP (for example `http://192.168.1.10:3746`).
+### Cookies, History & MCP Server
+- **Cookie Jar:** View, add, or clear cookies sent automatically with requests.
+- **History:** Browse and reopen past requests from the **History** view.
+- **MCP Server:** Start the built-in local MCP server from the **MCP Server** view to expose your workspace collections to compatible AI tools.
 
-1. Find the host IP:
-   - macOS/Linux: `ipconfig getifaddr en0` or `hostname -I`
-   - Windows: `ipconfig`
-2. Allow inbound TCP port `3746` on the host firewall (macOS Firewall, `ufw allow 3746/tcp`, or Windows Defender Firewall).
-3. Teammates open **Team Sync** → **Join Team** and enter the URL, invite code, and display name.
+### Updates
+- Open **Settings → OTA Updates** and click **Check for Updates**. When a new version is available, click **Update & Restart** to download, verify, install, and relaunch directly inside the app.
 
-> For access across untrusted networks, put `velloz-server` behind a reverse proxy with TLS (HTTPS/WSS) or a private VPN (WireGuard/Tailscale).
+## Keyboard Shortcuts
 
-## SQLite Backup & Restore
+| Action | macOS | Windows / Linux |
+| --- | --- | --- |
+| Send active request | `Cmd + Enter` | `Ctrl + Enter` |
+| Save request or environment | `Cmd + S` | `Ctrl + S` |
+| Collapse / expand sidebar | `Cmd + B` | `Ctrl + B` |
+| Open Command Palette | `Cmd + K` | `Ctrl + K` |
+| Switch / quick-edit environment | `Cmd + E` | `Ctrl + E` |
+| New HTTP tab | `Cmd + T` / `Cmd + N` | `Ctrl + T` / `Ctrl + N` |
+| Close active tab | `Cmd + W` | `Ctrl + W` |
+| Import dialog | `Cmd + I` | `Ctrl + I` |
 
-Because SQLite runs in WAL mode, use SQLite's online backup command (safe while the server is running):
+## Local Storage & Privacy
 
-```bash
-sqlite3 ./velloz-server.db ".backup ./backups/velloz-server-$(date +%F).db"
-```
-
-To restore:
-1. Stop `velloz-server`.
-2. Replace `velloz-server.db` (and remove stale `velloz-server.db-wal` / `velloz-server.db-shm` files).
-3. Start `velloz-server` again.
-
-## Running Two Desktop Instances Locally
-
-Set separate data directories using `VELLOZ_DATA_DIR`:
-
-```bash
-VELLOZ_DATA_DIR=/tmp/velloz-a ./target/release/bundle/macos/Velloz.app/Contents/MacOS/velloz &
-VELLOZ_DATA_DIR=/tmp/velloz-b ./target/release/bundle/macos/Velloz.app/Contents/MacOS/velloz &
-```
-
-## Tests
-
-```bash
-cargo test --workspace
-cargo check --workspace
-npm test
-npm run typecheck
-npm run build
-```
+All workspaces, collections, environments, cookies, history, flows, and mock configurations are stored locally as JSON files inside your operating system's application data directory. Secret values never leave your device on export.

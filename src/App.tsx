@@ -12,7 +12,6 @@ import {
   EnvSwitcherModal,
   ImportModal,
   SettingsModal,
-  TeamSyncModal,
   VariablesInspectorModal,
 } from "./components/modals";
 import { PingoMascot } from "./components/shared/PingoMascot";
@@ -30,27 +29,17 @@ import { HttpWorkbench } from "./components/workbench/HttpWorkbench";
 import { SSEWorkbench } from "./components/workbench/SSEWorkbench";
 import { WebSocketWorkbench } from "./components/workbench/WebSocketWorkbench";
 import { useShortcuts } from "./hooks/useShortcuts";
-import {
-  googleAuthGetState,
-  googleAuthLogin,
-  listenEvent,
-  teamGetStatus,
-  teamSyncNow,
-} from "./lib/tauri";
+import { googleAuthGetState, googleAuthLogin, listenEvent } from "./lib/tauri";
 import { applyTheme } from "./lib/theme";
 import { useWorkbenchStore } from "./store/useWorkbenchStore";
-import {
-  TAURI_EVENTS,
-  type MockHitEvent,
-  type SyncEventPayload,
-  type TeamPresenceEntry,
-} from "./types/velloz";
+import { TAURI_EVENTS, type MockHitEvent } from "./types/velloz";
 
 export function App() {
   const {
     theme,
     activeSidebarView,
     sidebarCollapsed,
+    toggleSidebarCollapsed,
     tabs,
     activeTabId,
     openNewTab,
@@ -134,9 +123,6 @@ export function App() {
       const s = useWorkbenchStore.getState();
       void s.hydrateFromBackend();
       void s.refreshMockServers();
-      if (s.teamStatus?.serverUrl) {
-        void teamSyncNow(s.activeWorkspaceId).catch(() => {});
-      }
     };
     const onVisibility = () => {
       if (document.visibilityState === "visible") autoReload();
@@ -168,38 +154,6 @@ export function App() {
       void s.hydrateFromBackend();
       void s.refreshMockServers();
     }).then((fn) => unsubs.push(fn));
-    void listenEvent<SyncEventPayload>(TAURI_EVENTS.SYNC_EVENT, (ev) => {
-      const s = useWorkbenchStore.getState();
-      if (ev.workspaceId !== s.activeWorkspaceId) return;
-      s.setTeamStatus({
-        status: ev.status,
-        serverUrl: s.teamStatus?.serverUrl ?? "",
-        remoteWorkspaceId: s.teamStatus?.remoteWorkspaceId,
-        remoteWorkspaceName: s.teamStatus?.remoteWorkspaceName,
-        memberId: s.teamStatus?.memberId,
-        memberName: s.teamStatus?.memberName,
-        role: s.teamStatus?.role,
-        lastSeq: s.teamStatus?.lastSeq ?? 0,
-        outboxCount: ev.outboxCount,
-        conflicts: ev.conflicts ?? [],
-        presence: s.teamPresence,
-      });
-      if (ev.pulled > 0) {
-        void s.hydrateFromBackend();
-      }
-      void teamGetStatus(ev.workspaceId).then((full) => {
-        useWorkbenchStore.getState().setTeamStatus(full);
-      });
-    }).then((fn) => unsubs.push(fn));
-    void listenEvent<TeamPresenceEntry[]>(TAURI_EVENTS.TEAM_PRESENCE, (list) => {
-      useWorkbenchStore.getState().setTeamPresence(Array.isArray(list) ? list : []);
-    }).then((fn) => unsubs.push(fn));
-    void teamGetStatus(useWorkbenchStore.getState().activeWorkspaceId)
-      .then((full) => {
-        useWorkbenchStore.getState().setTeamStatus(full);
-        useWorkbenchStore.getState().setTeamPresence(full.presence ?? []);
-      })
-      .catch(() => {});
     return () => {
       window.removeEventListener("focus", autoReload);
       document.removeEventListener("visibilitychange", onVisibility);
@@ -253,6 +207,13 @@ export function App() {
     onSwitchEnv: () => {
       if (authUser) setEnvModalOpen(true);
     },
+    onToggleSidebar: () => {
+      if (!authUser) return;
+      const view = useWorkbenchStore.getState().activeSidebarView;
+      if (view === "collections" || view === "flows" || view === "runner") {
+        toggleSidebarCollapsed();
+      }
+    },
   });
 
   if (!authChecked) {
@@ -279,8 +240,8 @@ export function App() {
           <div className="space-y-1">
             <h1 className="text-lg font-bold text-[var(--vz-text-primary)]">Sign in to Velloz</h1>
             <p className="text-xs text-[var(--vz-text-muted)]">
-              Sign in with your Google account to open your API workspace. Session tokens are stored
-              in your OS keychain.
+              Sign in once with your Google account to open your API workspace. You will stay
+              signed in on this device until you sign out.
             </p>
           </div>
 
@@ -298,7 +259,7 @@ export function App() {
             type="button"
             disabled={signingIn || !oauthConfigured}
             onClick={() => void handleGoogleSignIn()}
-            className="vz-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-full px-5 text-xs font-semibold disabled:opacity-60"
+            className="vz-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-5 text-xs font-semibold disabled:opacity-60"
           >
             <LogIn className="h-4 w-4" strokeWidth={2} />
             {signingIn ? "Waiting for Google in browser..." : "Continue with Google"}
@@ -356,7 +317,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => openNewTab("http")}
-                        className="vz-btn-primary inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs"
+                        className="vz-btn-primary inline-flex h-10 items-center gap-2 rounded-xl px-5 text-xs"
                       >
                         <Plus className="h-4 w-4" strokeWidth={2} />
                         New HTTP Request
@@ -392,7 +353,6 @@ export function App() {
       <ImportModal />
       <CodeGenModal />
       <CookiesModal />
-      <TeamSyncModal />
       <SettingsModal />
       <ConfirmDialog />
       <ToastContainer />

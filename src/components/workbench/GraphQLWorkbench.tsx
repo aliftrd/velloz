@@ -115,9 +115,9 @@ export function GraphQLWorkbench({ tab }: GraphQLWorkbenchProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden text-xs">
-      <div className="vz-card flex items-center gap-2 rounded-full p-1.5">
+      <div className="vz-card flex items-center gap-2 rounded-xl p-1.5">
         <span
-          className="inline-flex h-9 shrink-0 items-center rounded-full px-4 font-mono text-xs font-semibold"
+          className="inline-flex h-9 shrink-0 items-center rounded-xl px-4 font-mono text-xs font-semibold"
           style={{ backgroundColor: "var(--vz-graphql-bg)", color: "var(--vz-graphql-text)" }}
         >
           GQL
@@ -136,12 +136,12 @@ export function GraphQLWorkbench({ tab }: GraphQLWorkbenchProps) {
           value={operationName}
           onChange={(e) => setOperationName(e.target.value)}
           placeholder="Operation (optional)"
-          className="h-9 w-40 rounded-full border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-xs text-[var(--vz-text-primary)] outline-none"
+          className="h-9 w-40 rounded-xl border border-[var(--vz-border-subtle)] bg-[var(--vz-surface-subtle)] px-3 text-xs text-[var(--vz-text-primary)] outline-none"
         />
         <button
           type="button"
           onClick={() => void handleIntrospect()}
-          className="vz-btn-pill inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+          className="vz-btn-pill inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
         >
           <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
           <span>Introspect Schema</span>
@@ -150,7 +150,7 @@ export function GraphQLWorkbench({ tab }: GraphQLWorkbenchProps) {
           type="button"
           disabled={loading}
           onClick={() => void handleSend()}
-          className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-5 text-sm font-semibold disabled:opacity-60"
+          className="vz-btn-primary inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-5 text-sm font-semibold disabled:opacity-60"
         >
           <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
           <span>{loading ? "Running..." : "Query"}</span>

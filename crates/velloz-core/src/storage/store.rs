@@ -320,14 +320,6 @@ impl LocalStore {
         self.write_json("mcp.json", settings)
     }
 
-    pub fn load_sync_state<T: DeserializeOwned + Default>(&self, workspace_id: &str) -> Result<T> {
-        self.read_json(&format!("workspaces/{workspace_id}/sync_state.json"))
-    }
-
-    pub fn save_sync_state<T: Serialize>(&self, workspace_id: &str, state: &T) -> Result<()> {
-        self.write_json(&format!("workspaces/{workspace_id}/sync_state.json"), state)
-    }
-
     /// Watches workspace JSON files so external changes auto-reload the UI.
     pub fn watch_changes<F>(&self, on_change: F) -> Result<RecommendedWatcher>
     where
