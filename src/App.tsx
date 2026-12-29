@@ -10,6 +10,7 @@ import {
   ConfirmDialog,
   CookiesModal,
   EnvSwitcherModal,
+  GitSyncModal,
   ImportModal,
   SettingsModal,
   VariablesInspectorModal,
@@ -246,6 +247,7 @@ export function App() {
       <CommandPaletteModal />
       <VariablesInspectorModal />
       <EnvSwitcherModal />
+      <GitSyncModal />
       <ImportModal />
       <CodeGenModal />
       <CookiesModal />

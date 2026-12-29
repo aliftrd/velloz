@@ -444,3 +444,138 @@ export async function installOtaUpdate(): Promise<void> {
   }
   await invoke("install_ota_update");
 }
+
+export type GitConflictChoice = "ours" | "theirs";
+
+export interface GitConflictItem {
+  path: string;
+  itemName: string;
+  itemKind: string;
+  oursPreview: string;
+  theirsPreview: string;
+}
+
+export interface GitPendingDeletion {
+  kind: string;
+  id: string;
+  name: string;
+  parentName?: string | null;
+}
+
+export interface GitSyncStatus {
+  configured: boolean;
+  repoPath?: string | null;
+  repoUrl?: string | null;
+  branch?: string | null;
+  aheadCommits: number;
+  behindCommits: number;
+  unexportedChanges: number;
+  pendingPushCount: number;
+  pendingPullCount: number;
+  lastSyncedAt?: string | null;
+  pendingImport: boolean;
+  mergeInProgress: boolean;
+  conflicts: GitConflictItem[];
+  warning?: string | null;
+}
+
+export interface GitPullResult {
+  status: "ok" | "conflicts" | "confirm_deletions" | string;
+  importedCollections: number;
+  importedEnvironments: number;
+  deletedItems: GitPendingDeletion[];
+  pendingDeletions: GitPendingDeletion[];
+  conflicts: GitConflictItem[];
+  message: string;
+}
+
+export interface GitPushResult {
+  pushedCommits: number;
+  writtenFiles: number;
+  removedFiles: number;
+  message: string;
+}
+
+export async function pickDirectoryPath(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({ directory: true, multiple: false });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function gitSyncSetup(
+  workspaceId: string,
+  repoUrl?: string | null,
+  localPath?: string | null,
+): Promise<GitSyncStatus> {
+  if (!isTauriRuntime()) {
+    throw new Error("Git sync membutuhkan aplikasi desktop Velloz.");
+  }
+  return invoke<GitSyncStatus>("git_sync_setup_cmd", {
+    workspaceId,
+    repoUrl: repoUrl?.trim() || null,
+    localPath: localPath?.trim() || null,
+  });
+}
+
+export async function gitSyncDisconnect(workspaceId: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("git_sync_disconnect_cmd", { workspaceId });
+}
+
+export async function gitSyncStatus(
+  workspaceId: string,
+  fetchRemote = false,
+): Promise<GitSyncStatus> {
+  if (!isTauriRuntime()) {
+    return {
+      configured: false,
+      aheadCommits: 0,
+      behindCommits: 0,
+      unexportedChanges: 0,
+      pendingPushCount: 0,
+      pendingPullCount: 0,
+      pendingImport: false,
+      mergeInProgress: false,
+      conflicts: [],
+    };
+  }
+  return invoke<GitSyncStatus>("git_sync_status_cmd", { workspaceId, fetchRemote });
+}
+
+export async function gitSyncPull(
+  workspaceId: string,
+  confirmDeletions = false,
+): Promise<GitPullResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Git sync membutuhkan aplikasi desktop Velloz.");
+  }
+  return invoke<GitPullResult>("git_sync_pull_cmd", { workspaceId, confirmDeletions });
+}
+
+export async function gitSyncResolveConflicts(
+  workspaceId: string,
+  choices: Record<string, GitConflictChoice>,
+  confirmDeletions = false,
+): Promise<GitPullResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Git sync membutuhkan aplikasi desktop Velloz.");
+  }
+  return invoke<GitPullResult>("git_sync_resolve_conflicts_cmd", {
+    workspaceId,
+    choices,
+    confirmDeletions,
+  });
+}
+
+export async function gitSyncAbortPull(workspaceId: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("git_sync_abort_pull_cmd", { workspaceId });
+}
+
+export async function gitSyncPush(workspaceId: string): Promise<GitPushResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Git sync membutuhkan aplikasi desktop Velloz.");
+  }
+  return invoke<GitPushResult>("git_sync_push_cmd", { workspaceId });
+}

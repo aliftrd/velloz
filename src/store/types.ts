@@ -82,6 +82,7 @@ export interface WorkbenchState {
   cookiesModalOpen: boolean;
   importModalOpen: boolean;
   codeGenModalOpen: boolean;
+  gitSyncModalOpen: boolean;
   settingsModalOpen: boolean;
   confirmDialog: ConfirmDialogConfig | null;
   toasts: ToastItem[];
@@ -243,6 +244,7 @@ export interface WorkbenchState {
   setCookiesModalOpen: (open: boolean) => void;
   setImportModalOpen: (open: boolean) => void;
   setCodeGenModalOpen: (open: boolean) => void;
+  setGitSyncModalOpen: (open: boolean) => void;
   setSettingsModalOpen: (open: boolean) => void;
   requestConfirm: (config: ConfirmDialogConfig) => void;
   closeConfirm: () => void;

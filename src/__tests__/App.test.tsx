@@ -900,4 +900,122 @@ describe("App — Velloz Stitch Workbench Integration", () => {
     checkSpy.mockRestore();
     installSpy.mockRestore();
   });
+
+  it("supports Git Sync setup, status counters, conflict resolution, deletion confirmation, and Pull-first error", async () => {
+    const tauriMod = await import("../lib/tauri");
+    const configuredStatus = {
+      configured: true,
+      repoPath: "/tmp/team-api",
+      repoUrl: "git@github.com:team/api.git",
+      branch: "main",
+      aheadCommits: 0,
+      behindCommits: 2,
+      unexportedChanges: 1,
+      pendingPushCount: 1,
+      pendingPullCount: 2,
+      lastSyncedAt: "2026-12-29T02:00:00Z",
+      pendingImport: false,
+      mergeInProgress: false,
+      conflicts: [],
+    };
+    const statusSpy = vi
+      .spyOn(tauriMod, "gitSyncStatus")
+      .mockResolvedValueOnce({
+        configured: false,
+        aheadCommits: 0,
+        behindCommits: 0,
+        unexportedChanges: 0,
+        pendingPushCount: 0,
+        pendingPullCount: 0,
+        pendingImport: false,
+        mergeInProgress: false,
+        conflicts: [],
+      })
+      .mockResolvedValue(configuredStatus);
+    const setupSpy = vi.spyOn(tauriMod, "gitSyncSetup").mockResolvedValue(configuredStatus);
+    const pushSpy = vi
+      .spyOn(tauriMod, "gitSyncPush")
+      .mockRejectedValue(new Error("Remote lebih baru (2 commit). Pull dulu sebelum Push."));
+    const pullSpy = vi.spyOn(tauriMod, "gitSyncPull").mockResolvedValueOnce({
+      status: "conflicts",
+      importedCollections: 0,
+      importedEnvironments: 0,
+      deletedItems: [],
+      pendingDeletions: [],
+      conflicts: [
+        {
+          path: "core-api/get-users.toml",
+          itemName: "Get Users",
+          itemKind: "request",
+          oursPreview: 'url = "https://local/users"',
+          theirsPreview: 'url = "https://team/users"',
+        },
+      ],
+      message: "Ditemukan 1 konflik.",
+    });
+    const resolveSpy = vi.spyOn(tauriMod, "gitSyncResolveConflicts").mockResolvedValue({
+      status: "ok",
+      importedCollections: 1,
+      importedEnvironments: 1,
+      deletedItems: [],
+      pendingDeletions: [],
+      conflicts: [],
+      message: "Konflik diselesaikan dan perubahan berhasil di-import.",
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Git Sync" }));
+    const dlg = await screen.findByRole("dialog", { name: "Git Sync (TOML)" });
+
+    fireEvent.change(within(dlg).getByLabelText(/URL Repo Git/i), {
+      target: { value: "git@github.com:team/api.git" },
+    });
+    fireEvent.click(within(dlg).getByRole("button", { name: /Hubungkan Repo/i }));
+
+    expect(await within(dlg).findByTestId("gitsync-pending-pull")).toHaveTextContent("2");
+    expect(within(dlg).getByTestId("gitsync-pending-push")).toHaveTextContent("1");
+
+    // Push while behind shows "Pull dulu" error
+    fireEvent.click(within(dlg).getByRole("button", { name: /^Push$/i }));
+    expect(await within(dlg).findByRole("alert")).toHaveTextContent("Pull dulu");
+
+    // Pull returns conflict -> choose "Punya Tim" -> resolve
+    statusSpy.mockResolvedValue({
+      configured: true,
+      repoPath: "/tmp/team-api",
+      repoUrl: "git@github.com:team/api.git",
+      branch: "main",
+      aheadCommits: 0,
+      behindCommits: 0,
+      unexportedChanges: 0,
+      pendingPushCount: 0,
+      pendingPullCount: 0,
+      lastSyncedAt: "2026-12-29T02:10:00Z",
+      pendingImport: false,
+      mergeInProgress: false,
+      conflicts: [],
+    });
+    fireEvent.click(within(dlg).getByRole("button", { name: /^Pull$/i }));
+    expect(await within(dlg).findByText("Get Users")).toBeInTheDocument();
+
+    const applyBtn = within(dlg).getByRole("button", { name: "Terapkan Resolusi" });
+    expect(applyBtn).toBeDisabled();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Punya Tim" }));
+    expect(applyBtn).not.toBeDisabled();
+    fireEvent.click(applyBtn);
+
+    await waitFor(() => {
+      expect(resolveSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        { "core-api/get-users.toml": "theirs" },
+        false,
+      );
+    });
+
+    statusSpy.mockRestore();
+    setupSpy.mockRestore();
+    pushSpy.mockRestore();
+    pullSpy.mockRestore();
+    resolveSpy.mockRestore();
+  });
 });

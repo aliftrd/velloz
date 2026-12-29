@@ -41,6 +41,19 @@ Download the latest release for your platform from the [Releases](https://github
 - **Import (`Cmd+I` / `Ctrl+I`):** Import cURL commands, Velloz / collection & environment JSON, or OpenAPI 3.0 specifications.
 - **Export:** Open a collection's menu and choose **Export** to save as **Postman v2.1** or **OpenAPI 3.0 (JSON)**. Secret values and `currentValue` fields are automatically omitted while `{{var}}` references are preserved.
 
+### Team Sync with Git (Setup for New Members)
+Share collections and environments across your team using human-readable TOML files in any Git repository (GitHub, GitLab, Bitbucket, or an internal Git server)—no Velloz server or account required.
+
+1. **Prerequisites:** Install Git and make sure your Git credentials (SSH key or Git credential helper) already work for your team's repository.
+2. **Connect once per laptop:** Click **Git Sync** in the top bar, then either:
+   - Paste the team Git repository URL (HTTPS or SSH) and click **Hubungkan Repo**, or
+   - Choose an already-cloned local folder via **Browse**.
+3. **Pull team changes:** Click **Pull** to commit your local sync changes, fetch & merge from remote, and import into Velloz. Pull never pushes to remote.
+   - If two teammates edited the same request, pick **Punya Saya** or **Punya Tim** per item, or click **Batalkan Pull**.
+   - If synced items were deleted by the team, Velloz lists them and asks for confirmation before deleting locally. Local-only collections are never deleted.
+4. **Push your changes:** Click **Push** to export sanitized TOML files, commit, and push to remote. If the remote has newer commits, Velloz stops and asks you to **Pull dulu**.
+5. **Secrets stay on your laptop:** Secret variables, `current_value`, auth credentials, sensitive headers/params/form values, and saved `examples` are never written to Git, and are preserved locally on Pull. Variable references like `{{token}}` stay intact.
+
 ### Flows
 - Open **Flows** from the left rail to chain multiple saved requests visually on a canvas.
 - Connect nodes, pass extracted response values to downstream steps, and run multi-step API sequences with live status feedback.

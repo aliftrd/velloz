@@ -7,6 +7,7 @@ import {
   Columns2,
   Cookie,
   FolderPlus,
+  GitBranch,
   Layers,
   Pencil,
   Pin,
@@ -43,6 +44,7 @@ export function TopBar() {
     setVarsInspectorOpen,
     setEnvModalOpen,
     setCookiesModalOpen,
+    setGitSyncModalOpen,
     setImportModalOpen,
     requestConfirm,
   } = useWorkbenchStore();
@@ -500,6 +502,17 @@ export function TopBar() {
           />
           <span>{activeEnv?.name ?? "No Env"}</span>
           <ChevronDown className="h-3.5 w-3.5 opacity-75" strokeWidth={1.75} />
+        </button>
+
+        <button
+          type="button"
+          aria-label="Git Sync"
+          title="Git Sync (TOML)"
+          onClick={() => setGitSyncModalOpen(true)}
+          className="vz-btn-pill inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold"
+        >
+          <GitBranch className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <span>Git Sync</span>
         </button>
 
         <button

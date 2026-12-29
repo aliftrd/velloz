@@ -4,6 +4,7 @@ export { ConfirmDialog } from "./ConfirmDialog";
 export { CreateItemModal } from "./CreateItemModal";
 export { CookiesModal } from "./CookiesModal";
 export { EnvSwitcherModal } from "./EnvSwitcherModal";
+export { GitSyncModal } from "./GitSyncModal";
 export { ImportModal } from "./ImportModal";
 export { SettingsModal } from "./SettingsModal";
 export { VariablesInspectorModal } from "./VariablesInspectorModal";
