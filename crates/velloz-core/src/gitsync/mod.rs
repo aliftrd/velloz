@@ -10,10 +10,12 @@ use crate::storage::secrets::{
     sanitize_collection_for_sync, sanitize_environment_for_sync,
 };
 use anyhow::{Context, Result};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 pub const STANDALONE_COLLECTION_ID: &str = "__velloz_standalone__";
 const VELLOZ_META_FILE: &str = "velloz.toml";
@@ -250,6 +252,20 @@ fn allocate_slug(
     }
 }
 
+pub fn normalize_script_to_vz(script: &str) -> String {
+    if !script.contains("pm.") {
+        return script.to_string();
+    }
+    static PM_RE: OnceLock<Regex> = OnceLock::new();
+    let re = PM_RE.get_or_init(|| {
+        Regex::new(
+            r"\bpm\.(test|expect|response|request|environment|globals|variables|collectionVariables|iterationData|info|sendRequest|visualizer)\b",
+        )
+        .expect("valid pm->vz regex")
+    });
+    re.replace_all(script, "vz.$1").into_owned()
+}
+
 fn serialize_request_toml(req: &RequestItem, order: u32) -> Result<String> {
     let doc = RequestToml {
         velloz_type: "request".to_string(),
@@ -260,8 +276,8 @@ fn serialize_request_toml(req: &RequestItem, order: u32) -> Result<String> {
         method: req.method.clone(),
         url: req.url.clone(),
         description: req.description.clone().filter(|s| !s.is_empty()),
-        pre_request_script: req.pre_request_script.clone(),
-        test_script: req.test_script.clone(),
+        pre_request_script: normalize_script_to_vz(&req.pre_request_script),
+        test_script: normalize_script_to_vz(&req.test_script),
         auth: req.auth.clone(),
         body: req.body.clone(),
         settings: req.settings.clone(),
@@ -283,8 +299,8 @@ fn collect_folder_files(
         name: folder.name.clone(),
         order,
         description: folder.description.clone().filter(|s| !s.is_empty()),
-        pre_request_script: folder.pre_request_script.clone(),
-        test_script: folder.test_script.clone(),
+        pre_request_script: normalize_script_to_vz(&folder.pre_request_script),
+        test_script: normalize_script_to_vz(&folder.test_script),
         auth: folder.auth.clone(),
     };
     desired.insert(
@@ -390,8 +406,8 @@ fn plan_workspace_toml_files(
             name: sanitized.name.clone(),
             order: (idx + 1) as u32,
             description: sanitized.description.clone().filter(|s| !s.is_empty()),
-            pre_request_script: sanitized.pre_request_script.clone(),
-            test_script: sanitized.test_script.clone(),
+            pre_request_script: normalize_script_to_vz(&sanitized.pre_request_script),
+            test_script: normalize_script_to_vz(&sanitized.test_script),
             auth: sanitized.auth.clone(),
             variables: sanitized.variables.iter().map(SyncVarToml::from).collect(),
         };
@@ -435,6 +451,12 @@ fn plan_workspace_toml_files(
     }
 
     Ok(desired)
+}
+
+pub fn repo_has_velloz_files(sync_root: &Path) -> bool {
+    let mut existing = Vec::new();
+    collect_existing_managed_files(sync_root, sync_root, &mut existing).is_ok()
+        && !existing.is_empty()
 }
 
 /// Counts how many managed TOML files would be written or removed if exported right now.
@@ -597,8 +619,8 @@ fn parse_request_file(sync_root: &Path, path: &Path) -> Result<(u32, RequestItem
         headers: doc.headers,
         auth: doc.auth,
         body: doc.body,
-        pre_request_script: doc.pre_request_script,
-        test_script: doc.test_script,
+        pre_request_script: normalize_script_to_vz(&doc.pre_request_script),
+        test_script: normalize_script_to_vz(&doc.test_script),
         settings: doc.settings,
         examples: Vec::new(),
         revision: 1,
@@ -650,8 +672,8 @@ fn parse_folder_dir(sync_root: &Path, dir: &Path) -> Result<(u32, Folder)> {
             name: meta.name,
             description: meta.description,
             auth: meta.auth,
-            pre_request_script: meta.pre_request_script,
-            test_script: meta.test_script,
+            pre_request_script: normalize_script_to_vz(&meta.pre_request_script),
+            test_script: normalize_script_to_vz(&meta.test_script),
             folders: folders.into_iter().map(|(_, f)| f).collect(),
             requests: requests.into_iter().map(|(_, r)| r).collect(),
             revision: 1,
@@ -774,8 +796,8 @@ pub fn parse_workspace_from_toml(
                 description: meta.description,
                 auth: meta.auth,
                 variables: meta.variables.into_iter().map(EnvVariable::from).collect(),
-                pre_request_script: meta.pre_request_script,
-                test_script: meta.test_script,
+                pre_request_script: normalize_script_to_vz(&meta.pre_request_script),
+                test_script: normalize_script_to_vz(&meta.test_script),
                 folders: folders.into_iter().map(|(_, f)| f).collect(),
                 requests: requests.into_iter().map(|(_, r)| r).collect(),
                 revision: 1,
@@ -1556,6 +1578,40 @@ mod tests {
         let msg2 = err2.to_string();
         assert!(msg2.contains("team/login.toml"), "parse error must name file: {msg2}");
         assert_eq!(store.list_collections(&ws.id).unwrap().len(), 1);
+
+        let _ = fs::remove_dir_all(&sync_dir);
+        let _ = fs::remove_dir_all(&store_dir);
+    }
+
+    #[test]
+    fn normalizes_pm_scripts_to_vz_on_toml_export_and_import() {
+        let sync_dir = temp_dir("pm-to-vz-sync");
+        let store_dir = temp_dir("pm-to-vz-store");
+        let store = LocalStore::open_at(&store_dir).unwrap();
+        let ws = store.list_workspaces().unwrap().remove(0);
+
+        let mut req = RequestItem::new("Login", HttpMethod::Post, "https://{{host}}/login");
+        req.id = "req-login".into();
+        req.pre_request_script = "pm.environment.set('ts', String(Date.now()));".into();
+        req.test_script = "var jsonData = pm.response.json();\nif (jsonData.token) {\n  pm.environment.set(\"token\", jsonData.token);\n}".into();
+
+        let mut col = Collection::new(&ws.id, "Auth API");
+        col.id = "col-auth".into();
+        col.requests = vec![req];
+
+        export_workspace_to_toml(&sync_dir, &[col], &[]).unwrap();
+        let raw = fs::read_to_string(sync_dir.join("auth-api/login.toml")).unwrap();
+        assert!(!raw.contains("pm.response"), "pm.response leaked in TOML: {raw}");
+        assert!(!raw.contains("pm.environment"), "pm.environment leaked in TOML: {raw}");
+        assert!(raw.contains("vz.response.json()"));
+        assert!(raw.contains("vz.environment.set(\"token\", jsonData.token)"));
+
+        let outcome = apply_import_from_toml(&store, &ws.id, &sync_dir, false).unwrap();
+        assert!(outcome.applied);
+        let imported = store.list_collections(&ws.id).unwrap().remove(0);
+        assert!(imported.requests[0].test_script.contains("vz.response.json()"));
+        assert!(imported.requests[0].test_script.contains("vz.environment.set"));
+        assert!(!imported.requests[0].test_script.contains("pm."));
 
         let _ = fs::remove_dir_all(&sync_dir);
         let _ = fs::remove_dir_all(&store_dir);

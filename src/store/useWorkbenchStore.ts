@@ -288,8 +288,13 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           tauriListMockServers(wsId),
         ]);
 
-      // One-time migration if data was previously written under "ws-default"
-      if (wsId !== "ws-default" && collections.length === 0 && environments.length === 0) {
+      // One-time migration if data was previously written under "ws-default" (only for the initial single workspace)
+      if (
+        workspaces.length === 1 &&
+        wsId !== "ws-default" &&
+        collections.length === 0 &&
+        environments.length === 0
+      ) {
         const [legacyCols, legacyEnvs] = await Promise.all([
           tauriListCollections("ws-default"),
           tauriListEnvironments("ws-default"),

@@ -482,8 +482,8 @@ fn parse_pm_events(val: &Value) -> (String, String) {
                 })
                 .unwrap_or_default();
             match ev["listen"].as_str() {
-                Some("prerequest") => pre = lines,
-                Some("test") => test = lines,
+                Some("prerequest") => pre = crate::gitsync::normalize_script_to_vz(&lines),
+                Some("test") => test = crate::gitsync::normalize_script_to_vz(&lines),
                 _ => {}
             }
         }
@@ -1518,7 +1518,7 @@ mod tests {
         assert!(matches!(reimported.folders[0].auth, AuthConfig::ApiKey { .. }));
         assert_eq!(reimported.variables.len(), 2);
         assert_eq!(reimported.pre_request_script, "console.log('col-pre');");
-        assert_eq!(reimported.test_script, "pm.test('ok', () => {});");
+        assert_eq!(reimported.test_script, "vz.test('ok', () => {});");
 
         let r0 = &reimported.folders[0].requests[0];
         assert_eq!(r0.params.len(), 1);

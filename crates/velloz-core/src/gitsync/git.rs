@@ -1,7 +1,7 @@
 use super::{
     GitSyncState, PendingDeletion, STANDALONE_COLLECTION_ID, apply_import_from_toml,
     count_pending_export_changes, export_workspace_to_toml, has_conflict_markers,
-    load_git_sync_state, save_git_sync_state,
+    load_git_sync_state, repo_has_velloz_files, save_git_sync_state,
 };
 use crate::storage::LocalStore;
 use anyhow::{Context, Result};
@@ -410,12 +410,25 @@ pub fn git_sync_setup(
     let mut state = load_git_sync_state(store, workspace_id)?;
     state.repo_path = Some(repo_dir.to_string_lossy().to_string());
     state.repo_url = resolved_url;
+    // Mark pending_import when connecting to a repo that already holds team TOML files
+    // so the first action must Pull/import rather than overwriting team files with local state.
+    if state.last_synced_at.is_none() && repo_has_velloz_files(&repo_dir) {
+        state.pending_import = true;
+    }
     save_git_sync_state(store, workspace_id, &state)?;
 
     git_sync_status(store, workspace_id, false)
 }
 
 pub fn git_sync_disconnect(store: &LocalStore, workspace_id: &str) -> Result<()> {
+    let prev = load_git_sync_state(store, workspace_id)?;
+    let managed_root = store.root().join("git-repos");
+    if let Some(ref p) = prev.repo_path {
+        let repo_path = PathBuf::from(p);
+        if repo_path.starts_with(&managed_root) && repo_path.exists() {
+            let _ = fs::remove_dir_all(&repo_path);
+        }
+    }
     let state = GitSyncState::default();
     save_git_sync_state(store, workspace_id, &state)
 }
@@ -495,6 +508,11 @@ pub fn git_sync_status(
         .unwrap_or(0);
 
     let pending_push_count = ahead_commits + unexported_changes.max(dirty_repo_files);
+    let pending_pull_count = if state.pending_import && behind_commits == 0 {
+        1
+    } else {
+        behind_commits
+    };
 
     Ok(GitSyncStatus {
         configured: true,
@@ -505,7 +523,7 @@ pub fn git_sync_status(
         behind_commits,
         unexported_changes,
         pending_push_count,
-        pending_pull_count: behind_commits,
+        pending_pull_count,
         last_synced_at: state.last_synced_at,
         pending_import: state.pending_import,
         merge_in_progress,
@@ -538,18 +556,17 @@ pub fn git_sync_pull(
         });
     }
 
-    // If a previous pull already merged cleanly and is only waiting to finish importing
-    // (e.g. deletion confirmation or fixed file), avoid overwriting the pulled files with stale app data.
-    if !state.pending_import {
+    // Only export local app changes into the sync folder if this workspace has already synced
+    // with this repo before. On a fresh connect (or when waiting to finish an import), never
+    // overwrite or delete team TOML files in the repo before importing them.
+    let should_export_local = state.last_synced_at.is_some() && !state.pending_import;
+    if should_export_local {
         let cols = store.list_collections(workspace_id)?;
         let envs = store.list_environments(workspace_id)?;
-        // Only export existing local state before committing if we have local data or prior sync files;
-        // on a fresh empty laptop cloning an existing team repo, avoid deleting team files before pull!
-        let local_non_standalone = cols.iter().any(|c| c.id != STANDALONE_COLLECTION_ID);
-        let has_local_data = local_non_standalone || !envs.is_empty();
-        if has_local_data {
-            export_workspace_to_toml(&repo, &cols, &envs)?;
-        }
+        export_workspace_to_toml(&repo, &cols, &envs)?;
+    }
+
+    if !state.pending_import || state.last_synced_at.is_none() {
         commit_if_dirty(&repo, "velloz: local changes before pull")?;
 
         if has_remote_origin(&repo) {
@@ -1110,6 +1127,77 @@ mod tests {
         assert_eq!(done.status, "ok");
         assert_eq!(store_b.list_collections(&ws_b.id).unwrap()[0].requests.len(), 1);
         assert!(git_sync_push(&store_b, &ws_b.id).is_ok());
+
+        let _ = fs::remove_dir_all(&bare);
+        let _ = fs::remove_dir_all(&store_a_dir);
+        let _ = fs::remove_dir_all(&store_b_dir);
+        let _ = fs::remove_dir_all(&clone_a);
+        let _ = fs::remove_dir_all(&clone_b);
+    }
+
+    #[test]
+    fn first_pull_with_existing_local_collection_imports_team_repo_without_wiping_it() {
+        let bare = temp_dir("firstpull-bare");
+        init_bare_remote(&bare);
+        seed_bare_with_initial_readme(&bare);
+
+        let store_a_dir = temp_dir("firstpull-store-a");
+        let store_b_dir = temp_dir("firstpull-store-b");
+        let clone_a = temp_dir("firstpull-clone-a");
+        let clone_b = temp_dir("firstpull-clone-b");
+        let _ = fs::remove_dir_all(&clone_a);
+        let _ = fs::remove_dir_all(&clone_b);
+
+        let store_a = LocalStore::open_at(&store_a_dir).unwrap();
+        let store_b = LocalStore::open_at(&store_b_dir).unwrap();
+        let ws_a = store_a.list_workspaces().unwrap().remove(0);
+        let ws_b = store_b.list_workspaces().unwrap().remove(0);
+
+        let bare_url = bare.to_string_lossy().to_string();
+        git_sync_setup(&store_a, &ws_a.id, Some(&bare_url), Some(&clone_a.to_string_lossy())).unwrap();
+        configure_repo_identity(&clone_a, "Alice", "alice@example.com");
+
+        // Alice pushes a collection + environment
+        let mut team_col = Collection::new(&ws_a.id, "Fingerprint");
+        team_col.id = "col-fp".into();
+        let mut req = RequestItem::new("Login", HttpMethod::Post, "https://api.example.com/login");
+        req.id = "req-login".into();
+        team_col.requests = vec![req];
+        store_a.upsert_collection(team_col).unwrap();
+        let mut team_env = Environment::new(&ws_a.id, "Development");
+        team_env.id = "env-dev".into();
+        store_a.upsert_environment(team_env).unwrap();
+        git_sync_push(&store_a, &ws_a.id).unwrap();
+
+        // Bob ALREADY has a local-only collection before connecting the repo
+        let mut local_col = Collection::new(&ws_b.id, "Local Scratch");
+        local_col.id = "col-local".into();
+        store_b.upsert_collection(local_col).unwrap();
+
+        let status = git_sync_setup(
+            &store_b,
+            &ws_b.id,
+            Some(&bare_url),
+            Some(&clone_b.to_string_lossy()),
+        )
+        .unwrap();
+        configure_repo_identity(&clone_b, "Bob", "bob@example.com");
+        assert!(status.pending_import, "fresh connect on populated repo must require Pull first");
+        assert!(status.pending_pull_count >= 1);
+        assert!(git_sync_push(&store_b, &ws_b.id).is_err(), "Push before first Pull must be blocked");
+
+        // Bob pulls -> receives Fingerprint + Development AND keeps Local Scratch intact!
+        let pull = git_sync_pull(&store_b, &ws_b.id, false).unwrap();
+        assert_eq!(pull.status, "ok");
+        assert_eq!(pull.imported_collections, 1);
+        assert_eq!(pull.imported_environments, 1);
+
+        let bob_cols = store_b.list_collections(&ws_b.id).unwrap();
+        assert_eq!(bob_cols.len(), 2);
+        let fp = bob_cols.iter().find(|c| c.id == "col-fp").expect("Fingerprint must be imported");
+        assert_eq!(fp.requests.len(), 1);
+        assert!(bob_cols.iter().any(|c| c.id == "col-local"), "Local Scratch must stay intact");
+        assert_eq!(store_b.list_environments(&ws_b.id).unwrap().len(), 1);
 
         let _ = fs::remove_dir_all(&bare);
         let _ = fs::remove_dir_all(&store_a_dir);
