@@ -137,6 +137,13 @@ pub fn run() {
             integrations::check_ota_update,
             integrations::install_ota_update,
             integrations::set_always_on_top,
+            integrations::git_sync_setup_cmd,
+            integrations::git_sync_disconnect_cmd,
+            integrations::git_sync_status_cmd,
+            integrations::git_sync_pull_cmd,
+            integrations::git_sync_resolve_conflicts_cmd,
+            integrations::git_sync_abort_pull_cmd,
+            integrations::git_sync_push_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Velloz desktop application");

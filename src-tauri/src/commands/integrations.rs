@@ -1,8 +1,14 @@
 use crate::state::AppState;
 use chrono::Utc;
+use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::UpdaterExt;
 use velloz_core::events;
+use velloz_core::gitsync::git::{
+    ConflictChoice, GitSyncStatus, PullResult, PushResult, git_sync_abort_pull,
+    git_sync_disconnect, git_sync_pull, git_sync_push, git_sync_resolve_conflicts, git_sync_setup,
+    git_sync_status,
+};
 use velloz_core::mcpserver::McpServerStatus;
 use velloz_core::models::McpSettings;
 use velloz_core::ota::{CURRENT_VERSION, OtaProgressEvent, OtaUpdateInfo};
@@ -158,4 +164,101 @@ pub fn set_always_on_top(app: AppHandle, always_on_top: bool) -> Result<(), Stri
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn git_sync_setup_cmd(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    repo_url: Option<String>,
+    local_path: Option<String>,
+) -> Result<GitSyncStatus, String> {
+    let store = state.store.lock().unwrap().clone();
+    tokio::task::spawn_blocking(move || {
+        git_sync_setup(&store, &workspace_id, repo_url.as_deref(), local_path.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_sync_disconnect_cmd(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<(), String> {
+    let store = state.store.lock().unwrap().clone();
+    tokio::task::spawn_blocking(move || git_sync_disconnect(&store, &workspace_id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_sync_status_cmd(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    fetch_remote: Option<bool>,
+) -> Result<GitSyncStatus, String> {
+    let store = state.store.lock().unwrap().clone();
+    let fetch = fetch_remote.unwrap_or(false);
+    tokio::task::spawn_blocking(move || git_sync_status(&store, &workspace_id, fetch))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_sync_pull_cmd(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    confirm_deletions: Option<bool>,
+) -> Result<PullResult, String> {
+    let store = state.store.lock().unwrap().clone();
+    let confirm = confirm_deletions.unwrap_or(false);
+    tokio::task::spawn_blocking(move || git_sync_pull(&store, &workspace_id, confirm))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_sync_resolve_conflicts_cmd(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    choices: HashMap<String, ConflictChoice>,
+    confirm_deletions: Option<bool>,
+) -> Result<PullResult, String> {
+    let store = state.store.lock().unwrap().clone();
+    let confirm = confirm_deletions.unwrap_or(false);
+    tokio::task::spawn_blocking(move || {
+        git_sync_resolve_conflicts(&store, &workspace_id, &choices, confirm)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_sync_abort_pull_cmd(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<(), String> {
+    let store = state.store.lock().unwrap().clone();
+    tokio::task::spawn_blocking(move || git_sync_abort_pull(&store, &workspace_id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_sync_push_cmd(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<PushResult, String> {
+    let store = state.store.lock().unwrap().clone();
+    tokio::task::spawn_blocking(move || git_sync_push(&store, &workspace_id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
 }

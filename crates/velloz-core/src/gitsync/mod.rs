@@ -1,3 +1,5 @@
+pub mod git;
+
 use crate::models::{
     AuthConfig, BodyConfig, Collection, EnvVariable, Environment, Folder, HttpMethod, KeyValue,
     RequestItem, RequestSettings,
@@ -361,15 +363,11 @@ fn prune_empty_ancestor_dirs(root: &Path, mut dir: &Path) {
     }
 }
 
-/// Exports collections and environments into deterministic, secret-free TOML files.
-/// Only writes files whose content changed, and only removes stale Velloz-managed `.toml` files.
-pub fn export_workspace_to_toml(
+fn plan_workspace_toml_files(
     sync_root: &Path,
     collections: &[Collection],
     environments: &[Environment],
-) -> Result<ExportReport> {
-    fs::create_dir_all(sync_root).with_context(|| format!("create sync root {:?}", sync_root))?;
-
+) -> Result<BTreeMap<PathBuf, String>> {
     let mut desired: BTreeMap<PathBuf, String> = BTreeMap::new();
 
     let mut used_col_dirs = HashSet::new();
@@ -435,6 +433,50 @@ pub fn export_workspace_to_toml(
             toml::to_string_pretty(&doc).context("serialize environment TOML")?,
         );
     }
+
+    Ok(desired)
+}
+
+/// Counts how many managed TOML files would be written or removed if exported right now.
+pub fn count_pending_export_changes(
+    sync_root: &Path,
+    collections: &[Collection],
+    environments: &[Environment],
+) -> Result<usize> {
+    if !sync_root.exists() {
+        return Ok(0);
+    }
+    let desired = plan_workspace_toml_files(sync_root, collections, environments)?;
+    let mut existing = Vec::new();
+    collect_existing_managed_files(sync_root, sync_root, &mut existing)?;
+
+    let mut changes = 0usize;
+    for path in existing {
+        if !desired.contains_key(&path) {
+            changes += 1;
+        }
+    }
+    for (path, content) in desired {
+        let same = fs::read_to_string(&path)
+            .ok()
+            .is_some_and(|cur| cur == content);
+        if !same {
+            changes += 1;
+        }
+    }
+    Ok(changes)
+}
+
+/// Exports collections and environments into deterministic, secret-free TOML files.
+/// Only writes files whose content changed, and only removes stale Velloz-managed `.toml` files.
+pub fn export_workspace_to_toml(
+    sync_root: &Path,
+    collections: &[Collection],
+    environments: &[Environment],
+) -> Result<ExportReport> {
+    fs::create_dir_all(sync_root).with_context(|| format!("create sync root {:?}", sync_root))?;
+
+    let desired = plan_workspace_toml_files(sync_root, collections, environments)?;
 
     let mut existing = Vec::new();
     collect_existing_managed_files(sync_root, sync_root, &mut existing)?;
