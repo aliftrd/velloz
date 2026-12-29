@@ -344,8 +344,52 @@ fn merge_kv_preserve_local(local: &[KeyValue], incoming: &[KeyValue]) -> Vec<Key
         .collect()
 }
 
+fn merge_url_query_preserve_local(local_url: &str, incoming_url: &str) -> String {
+    let Some((_, local_rest)) = local_url.split_once('?') else {
+        return incoming_url.to_string();
+    };
+    let local_query = local_rest.split_once('#').map_or(local_rest, |(q, _)| q);
+    let mut local_sensitive: HashMap<&str, &str> = HashMap::new();
+    for pair in local_query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if is_sensitive_key(k) && !v.is_empty() {
+                local_sensitive.insert(k, v);
+            }
+        }
+    }
+    if local_sensitive.is_empty() {
+        return incoming_url.to_string();
+    }
+    let Some((base, inc_rest)) = incoming_url.split_once('?') else {
+        return incoming_url.to_string();
+    };
+    let (inc_query, fragment) = match inc_rest.split_once('#') {
+        Some((q, f)) => (q, Some(f)),
+        None => (inc_rest, None),
+    };
+    let rebuilt: Vec<String> = inc_query
+        .split('&')
+        .map(|pair| {
+            let Some((k, v)) = pair.split_once('=') else {
+                return pair.to_string();
+            };
+            if is_sensitive_key(k) && v.is_empty() {
+                if let Some(lv) = local_sensitive.get(k) {
+                    return format!("{k}={lv}");
+                }
+            }
+            pair.to_string()
+        })
+        .collect();
+    match fragment {
+        Some(f) => format!("{base}?{}#{f}", rebuilt.join("&")),
+        None => format!("{base}?{}", rebuilt.join("&")),
+    }
+}
+
 pub fn merge_request_preserve_local(local: &RequestItem, incoming: &RequestItem) -> RequestItem {
     let mut merged = incoming.clone();
+    merged.url = merge_url_query_preserve_local(&local.url, &incoming.url);
     merged.params = merge_kv_preserve_local(&local.params, &incoming.params);
     merged.headers = merge_kv_preserve_local(&local.headers, &incoming.headers);
     merged.auth = merge_auth_preserve_local(&local.auth, &incoming.auth);
@@ -362,46 +406,72 @@ pub fn merge_request_preserve_local(local: &RequestItem, incoming: &RequestItem)
         }
         _ => incoming.body.clone(),
     };
-    let ex_by_id: HashMap<&str, &SavedExample> =
-        local.examples.iter().map(|e| (e.id.as_str(), e)).collect();
-    merged.examples = incoming
-        .examples
+    if incoming.examples.is_empty() && !local.examples.is_empty() {
+        merged.examples = local.examples.clone();
+    } else {
+        let ex_by_id: HashMap<&str, &SavedExample> =
+            local.examples.iter().map(|e| (e.id.as_str(), e)).collect();
+        merged.examples = incoming
+            .examples
+            .iter()
+            .map(|inc_ex| {
+                let mut ex = inc_ex.clone();
+                if let Some(loc_ex) = ex_by_id.get(inc_ex.id.as_str()) {
+                    ex.headers = merge_kv_preserve_local(&loc_ex.headers, &inc_ex.headers);
+                }
+                ex
+            })
+            .collect();
+    }
+    merged
+}
+
+fn collect_local_items<'a>(
+    folders: &'a [Folder],
+    requests: &'a [RequestItem],
+    fld_map: &mut HashMap<&'a str, &'a Folder>,
+    req_map: &mut HashMap<&'a str, &'a RequestItem>,
+) {
+    for r in requests {
+        req_map.insert(r.id.as_str(), r);
+    }
+    for f in folders {
+        fld_map.insert(f.id.as_str(), f);
+        collect_local_items(&f.folders, &f.requests, fld_map, req_map);
+    }
+}
+
+fn merge_folder_with_maps(
+    incoming: &Folder,
+    fld_map: &HashMap<&str, &Folder>,
+    req_map: &HashMap<&str, &RequestItem>,
+) -> Folder {
+    let mut merged = incoming.clone();
+    if let Some(local) = fld_map.get(incoming.id.as_str()) {
+        merged.auth = merge_auth_preserve_local(&local.auth, &incoming.auth);
+    }
+    merged.folders = incoming
+        .folders
         .iter()
-        .map(|inc_ex| {
-            let mut ex = inc_ex.clone();
-            if let Some(loc_ex) = ex_by_id.get(inc_ex.id.as_str()) {
-                ex.headers = merge_kv_preserve_local(&loc_ex.headers, &inc_ex.headers);
-            }
-            ex
+        .map(|inc_f| merge_folder_with_maps(inc_f, fld_map, req_map))
+        .collect();
+    merged.requests = incoming
+        .requests
+        .iter()
+        .map(|inc_r| match req_map.get(inc_r.id.as_str()) {
+            Some(loc_r) => merge_request_preserve_local(loc_r, inc_r),
+            None => inc_r.clone(),
         })
         .collect();
     merged
 }
 
 pub fn merge_folder_preserve_local(local: &Folder, incoming: &Folder) -> Folder {
-    let mut merged = incoming.clone();
-    merged.auth = merge_auth_preserve_local(&local.auth, &incoming.auth);
-    let fld_by_id: HashMap<&str, &Folder> =
-        local.folders.iter().map(|f| (f.id.as_str(), f)).collect();
-    merged.folders = incoming
-        .folders
-        .iter()
-        .map(|inc_f| match fld_by_id.get(inc_f.id.as_str()) {
-            Some(loc_f) => merge_folder_preserve_local(loc_f, inc_f),
-            None => inc_f.clone(),
-        })
-        .collect();
-    let req_by_id: HashMap<&str, &RequestItem> =
-        local.requests.iter().map(|r| (r.id.as_str(), r)).collect();
-    merged.requests = incoming
-        .requests
-        .iter()
-        .map(|inc_r| match req_by_id.get(inc_r.id.as_str()) {
-            Some(loc_r) => merge_request_preserve_local(loc_r, inc_r),
-            None => inc_r.clone(),
-        })
-        .collect();
-    merged
+    let mut fld_map = HashMap::new();
+    let mut req_map = HashMap::new();
+    fld_map.insert(local.id.as_str(), local);
+    collect_local_items(&local.folders, &local.requests, &mut fld_map, &mut req_map);
+    merge_folder_with_maps(incoming, &fld_map, &req_map)
 }
 
 pub fn merge_environment_preserve_local(local: &Environment, incoming: &Environment) -> Environment {
@@ -414,22 +484,18 @@ pub fn merge_collection_preserve_local(local: &Collection, incoming: &Collection
     let mut merged = incoming.clone();
     merged.auth = merge_auth_preserve_local(&local.auth, &incoming.auth);
     merged.variables = merge_vars_preserve_local(&local.variables, &incoming.variables);
-    let fld_by_id: HashMap<&str, &Folder> =
-        local.folders.iter().map(|f| (f.id.as_str(), f)).collect();
+    let mut fld_map = HashMap::new();
+    let mut req_map = HashMap::new();
+    collect_local_items(&local.folders, &local.requests, &mut fld_map, &mut req_map);
     merged.folders = incoming
         .folders
         .iter()
-        .map(|inc_f| match fld_by_id.get(inc_f.id.as_str()) {
-            Some(loc_f) => merge_folder_preserve_local(loc_f, inc_f),
-            None => inc_f.clone(),
-        })
+        .map(|inc_f| merge_folder_with_maps(inc_f, &fld_map, &req_map))
         .collect();
-    let req_by_id: HashMap<&str, &RequestItem> =
-        local.requests.iter().map(|r| (r.id.as_str(), r)).collect();
     merged.requests = incoming
         .requests
         .iter()
-        .map(|inc_r| match req_by_id.get(inc_r.id.as_str()) {
+        .map(|inc_r| match req_map.get(inc_r.id.as_str()) {
             Some(loc_r) => merge_request_preserve_local(loc_r, inc_r),
             None => inc_r.clone(),
         })
