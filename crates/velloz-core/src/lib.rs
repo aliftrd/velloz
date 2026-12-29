@@ -1,4 +1,5 @@
 pub mod codegen;
+pub mod gitsync;
 pub mod httpclient;
 pub mod importer;
 pub mod mcpserver;
